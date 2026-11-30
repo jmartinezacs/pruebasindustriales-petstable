@@ -765,7 +765,7 @@ export function makeChart(canvas, config) {
       plugins: {
         legend: { labels: { color: text, boxWidth: 8, boxHeight: 8, usePointStyle: true, pointStyle: 'circle', padding: chico ? 12 : 16, font: { size: chico ? 11 : 12, weight: '600' } }, ...(config.options?.plugins?.legend || {}) },
         tooltip: {
-          backgroundColor: 'rgba(10, 26, 39, .96)', titleColor: '#FFFFFF', bodyColor: '#D7E1EA', footerColor: '#93A5B3',
+          backgroundColor: 'rgba(17, 17, 19, .96)', titleColor: '#FFFFFF', bodyColor: '#E2E2E5', footerColor: '#A2A2A6',
           titleFont: { size: 12, weight: '700' }, bodyFont: { size: 12, weight: '500' }, titleMarginBottom: 6, bodySpacing: 4,
           padding: { x: 12, y: 10 }, cornerRadius: 10, caretSize: 5, caretPadding: 8, boxPadding: 5, usePointStyle: true, animation: { duration: 140 },
           borderColor: 'rgba(255, 255, 255, .14)', borderWidth: 1,
