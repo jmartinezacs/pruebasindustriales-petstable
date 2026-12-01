@@ -444,3 +444,8 @@ Migración `20261021002200_prubind_v53_pendientes_hechos.sql`.
 - Nombre automático según el tipo: «Cambio de formulación - Meat Festival», «Materia prima - Pulmón de res - Pecuarios del Norte», «Empaque - … - proveedor», «Cambio de proceso - … - receta».
 - La recepción del material es uno o varios días sueltos («Agregar otro día»), no un rango (columna `fechas_recepcion`, migración `20261201003300_prubind_v611_dias_recepcion.sql`).
 - Al iniciar, el responsable pone la fecha de la prueba: un día o de una fecha a otra.
+
+## v6.2 · Registrar y evaluar en el mismo paso (01/12/2026)
+- En «Registrar datos», quien evalúa el área (p. ej. la Jefa de Calidad) marca junto a cada valor **Cumple / No cumple / No se pudo determinar** con su observación, o lo deja **Sin evaluar** y lo marca después al volver a abrir el formulario o en la pestaña Evaluación.
+- Los parámetros se pueden evaluar desde que la prueba inicia (antes solo al terminar). El veredicto del área sigue siendo al terminar.
+- Migración `20261201003400_prubind_v62_evaluar_al_registrar.sql`.

@@ -10,11 +10,12 @@
 //   · Seguridad: Supervisor o Ingeniero de Seguridad.
 //   · Mantenimiento: Jefe o técnicos de Mantenimiento.
 // Un valor que aún no se tiene se marca "Pendiente" y se completa al
-// evaluar o en el dictamen. Cada parámetro puede llevar evidencia.
+// evaluar o en el dictamen. Cada parámetro puede llevar evidencia. Desde v6.2 quien evalúa el área
+// marca ahí mismo Cumple / No cumple (o después, al volver a abrir el formulario).
 // =====================================================================
 import {
   sb, state, esc, icon, toast, openModal, nullIfEmpty, must, mustRow, getCat, unidadTxt,
-  todayISO, puedeEn, puedeArea, misAreas, AREAS, AREAS_ORDEN, ayuda,
+  todayISO, puedeEn, puedeArea, misAreas, AREAS, AREAS_ORDEN, ayuda, pill,
 } from '../core.js';
 import { aviso, criterioTxt, eviPicker, eviChips, campoValor, leerValor, payloadValor, subirArchivos } from './exp_comun.js';
 
@@ -53,7 +54,7 @@ export async function registroForm(P) {
   const ej = P.ejecucion_actual;
   const fab = P.ejecucion_form === 'fabricacion';
   const noun = fab ? 'batch' : 'corrida', Noun = fab ? 'Batch' : 'Corrida';
-  const [metodos, unidades, plan, muestras, resultados, batches, lotes, pars, controles, adjs] = await Promise.all([
+  const [metodos, unidades, plan, muestras, resultados, batches, lotes, pars, controles, adjs, evals] = await Promise.all([
     getCat('metodos'), getCat('unidades'),
     sb.from('plan_evaluacion_prubind').select('*').eq('prueba_id', P.id).eq('incluido', true).order('orden'),
     sb.from('muestras_prubind').select('*').eq('prueba_id', P.id).eq('ejecucion', ej),
@@ -63,8 +64,9 @@ export async function registroForm(P) {
     sb.from('prueba_parametros_prubind').select('*').eq('prueba_id', P.id).order('orden'),
     sb.from('ejecucion_controles_prubind').select('*').eq('prueba_id', P.id).eq('ejecucion', ej),
     sb.from('adjuntos_prubind').select('id, nombre, ruta, plan_id, batch_id').eq('prueba_id', P.id).not('plan_id', 'is', null),
+    sb.from('evaluaciones_prubind').select('id, plan_id, evaluacion, observaciones').eq('prueba_id', P.id).eq('ejecucion', ej).not('plan_id', 'is', null),
   ]);
-  [plan, muestras, resultados, batches, lotes, pars, controles, adjs].forEach((r) => { if (r.error) throw r.error; });
+  [plan, muestras, resultados, batches, lotes, pars, controles, adjs, evals].forEach((r) => { if (r.error) throw r.error; });
   const un = (id) => unidadTxt(unidades, id);
   const met = (id) => metodos.find((m) => m.id === id);
 
@@ -74,6 +76,9 @@ export async function registroForm(P) {
   const capArea = (area) => enCaptura && (puedeArea(P, 'capturar', area) || puedeArea(P, 'evaluar', area));
   const altaBatch = abierta && puedeEn(P, 'ejecutar');
   const equipoEdit = abierta && capArea('produccion');
+  // v6.2: quien evalúa el área marca Cumple / No cumple al registrar el dato (o después, al editar)
+  const evalArea = (area) => enCaptura && puedeArea(P, 'evaluar', area);
+  const evDe = (pl) => evals.data.find((x) => x.plan_id === pl.id);
 
   // Dónde está cada resultado: registro general o el batch de su muestra
   const general = muestras.data.find((s) => s.nivel === 'corrida');
@@ -137,7 +142,19 @@ export async function registroForm(P) {
       ${edit ? `<div class="cap-tools"><label class="pend-tg" title="Aún no se tiene el valor; se completa después"><input type="checkbox" name="pd_${esc(pl.id)}" ${pend ? 'checked' : ''}>${icon('hourglass')}<span>Pendiente</span></label>
         ${eviPicker(`f_${pl.id}`, evid(pl))}</div>` : evid(pl).length ? `<div class="cap-tools">${eviChips(evid(pl))}</div>` : ''}
       <div class="cap-just hidden"><input name="j_${pl.id}" maxlength="500" value="${esc(just)}" placeholder="No cumple: explique brevemente *" aria-label="Explicación de ${esc(m.nombre)}" ${dis}></div>
+      ${evalHTML(pl, m)}
     </div>`;
+  };
+  // Evaluación del parámetro en el mismo renglón (solo quien evalúa el área)
+  const EV_OPTS = [['', 'Sin evaluar', 'circle-dashed', 'gray'], ['cumple', 'Cumple', 'check', 'ok'], ['no_cumple', 'No cumple', 'x', 'bad'], ['no_determinado', 'No se pudo determinar', 'circle-help', 'warn']];
+  const evalHTML = (pl, m) => {
+    const ev = evDe(pl);
+    if (!evalArea(m.area)) return ev ? `<div class="cap-eval solo"><span class="ce-lbl">Evaluación</span>${pill(EV_OPTS.find(([k]) => k === ev.evaluacion)?.[1] || ev.evaluacion, EV_OPTS.find(([k]) => k === ev.evaluacion)?.[3] || 'gray')}</div>` : '';
+    const obs = ev && ev.observaciones !== 'Sin observaciones' ? ev.observaciones : '';
+    return `<div class="cap-eval" data-ev="${esc(pl.id)}"><span class="ce-lbl">Evaluación</span>
+      <div class="ce-opts" role="radiogroup" aria-label="Evaluación de ${esc(m.nombre)}">${EV_OPTS.map(([k, l, ic, cls]) =>
+        `<label class="ce-opt ${cls}"><input type="radio" name="ce_${esc(pl.id)}" value="${k}" ${(ev?.evaluacion || '') === k ? 'checked' : ''}><span>${icon(ic)} ${esc(l)}</span></label>`).join('')}</div>
+      <input class="ce-obs" name="co_${esc(pl.id)}" maxlength="500" value="${esc(obs)}" placeholder="Observaciones (obligatorias si no cumple o no se pudo determinar)" aria-label="Observaciones de la evaluación de ${esc(m.nombre)}"></div>`;
   };
 
   // ---------- Parámetros del equipo (Producción, toda la prueba) ----------
@@ -158,7 +175,7 @@ export async function registroForm(P) {
   const puedeAlgo = editables.length > 0 || (equipoHTML && equipoEdit);
   return openModal({
     title: puedeAlgo ? 'Registrar datos de la prueba' : 'Datos de la prueba', subtitle: `${P.folio} · ${P.cambio}`, size: 'lg', submitText: puedeAlgo ? 'Guardar' : 'Cerrar',
-    body: `<div class="rp-guia">${icon('info')}<span>Escriba un valor si aplica a <b>toda la prueba</b>. Si se mide en cada ${noun}, elija <b>Por ${noun}</b> y agregue un renglón por cada uno con su número (p. ej. 29, 30, 31).</span></div>
+    body: `<div class="rp-guia">${icon('info')}<span>Escriba un valor si aplica a <b>toda la prueba</b>. Si se mide en cada ${noun}, elija <b>Por ${noun}</b> y agregue un renglón por cada uno con su número (p. ej. 29, 30, 31).${editables.some((pl) => evalArea(met(pl.metodo_id).area)) ? " Puede marcar de una vez si <b>cumple o no cumple</b>, o dejarlo <b>Sin evaluar</b> y hacerlo después." : ""}</span></div>
       ${!puedeAlgo ? aviso('Solo consulta: cada área registra sus propios parámetros.') : editables.length < items.length ? '<p class="hint">Los parámetros de otras áreas son solo de consulta.</p>' : ''}${ocultas ? `<p class="hint">${icon('eye-off')} Solo se muestran los parámetros de su área.</p>` : ''}
       <datalist id="rp-nums">${numerosUsados().map((n) => `<option value="${n}"></option>`).join('')}</datalist>
       <div class="rp-lista">${secciones.map((k) => `<div class="form-section">${tituloSec(k)}</div>
@@ -239,6 +256,18 @@ export async function registroForm(P) {
           }
         }
         planes.push({ pl, m, pend, modo, filas, just: nullIfEmpty(f[`j_${pl.id}`]?.value.trim()) });
+      }
+
+      // 1b. Evaluación marcada en el mismo formulario (se valida antes de guardar nada)
+      const evaluar = [];
+      for (const x of planes) {
+        if (!evalArea(x.m.area) || !form.querySelector(`[data-ev="${CSS.escape(x.pl.id)}"]`)) continue;
+        const ev = form.querySelector(`input[name="ce_${CSS.escape(x.pl.id)}"]:checked`)?.value || '';
+        const obs = f[`co_${x.pl.id}`]?.value.trim() || '';
+        const conDato = !x.pend && (x.modo === 'batch' ? x.filas.length > 0 : leerValor(form, x.m, `g_${x.pl.id}`).some((e) => e.v !== ''));
+        if (ev && ev !== 'cumple' && !obs) { f[`co_${x.pl.id}`].focus(); setError(`Explique por qué "${x.m.nombre}" ${ev === 'no_cumple' ? 'no cumple' : 'no se pudo determinar'}.`); return false; }
+        if (ev && ev !== 'no_determinado' && !conDato) { setError(`"${x.m.nombre}" no tiene valor: escríbalo o márquelo como "No se pudo determinar".`); return false; }
+        evaluar.push({ pl: x.pl, area: x.m.area, ev, obs });
       }
 
       // 2. Batches que hacen falta (se crean solos con su número)
@@ -325,6 +354,18 @@ export async function registroForm(P) {
             for (const s of ms) mustRow(await sb.from('muestras_prubind').delete().eq('id', s.id).select('id'));
             mustRow(await sb.from('batches_prubind').delete().eq('id', b.id).select('id'));
           } catch { /* se conserva si no se puede quitar */ }
+        }
+      }
+
+      // 5b. Evaluación de cada parámetro. Se lee de nuevo: el servidor borra la evaluación de un parámetro cuyo valor cambió
+      if (evaluar.length) {
+        const { data: evs } = must(await sb.from('evaluaciones_prubind').select('id, plan_id, evaluacion, observaciones').eq('prueba_id', P.id).eq('ejecucion', ej).not('plan_id', 'is', null));
+        for (const { pl, area, ev, obs } of evaluar) {
+          const prev = evs.find((x) => x.plan_id === pl.id);
+          const payload = { evaluacion: ev, observaciones: obs || 'Sin observaciones' };
+          if (!ev) { if (prev) mustRow(await sb.from('evaluaciones_prubind').delete().eq('id', prev.id).select('id')); continue; }
+          if (prev) { if (prev.evaluacion !== ev || prev.observaciones !== payload.observaciones) mustRow(await sb.from('evaluaciones_prubind').update(payload).eq('id', prev.id).select('id')); }
+          else must(await sb.from('evaluaciones_prubind').insert({ ...payload, prueba_id: P.id, area, plan_id: pl.id, evaluado_por: state.profile.id }));
         }
       }
 

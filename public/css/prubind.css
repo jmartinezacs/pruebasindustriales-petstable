@@ -1604,3 +1604,21 @@ html.pt-navidad {
 .rec-dia { display: flex; gap: 8px; align-items: center; }
 .rec-dia input { flex: 1 1 auto; min-width: 0; }
 .rec-dias + .link-btn { margin-top: 6px; }
+
+/* ===================== v6.2 · Evaluar al registrar el dato ===================== */
+.cap-eval { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.cap-eval .ce-lbl { font-size: 10.5px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ce-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ce-opt { position: relative; }
+.ce-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.ce-opt span { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); font-size: 12.5px; font-weight: 700; color: var(--muted); cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+.ce-opt span svg { width: 14px; height: 14px; }
+.ce-opt input:focus-visible + span { outline: 3px solid rgba(27, 199, 199, .55); outline-offset: 2px; }
+.ce-opt.ok input:checked + span { background: color-mix(in srgb, #16A34A 14%, var(--card)); border-color: #16A34A; color: #15803D; }
+.ce-opt.bad input:checked + span { background: color-mix(in srgb, #DC2626 12%, var(--card)); border-color: #DC2626; color: #B91C1C; }
+.ce-opt.warn input:checked + span { background: color-mix(in srgb, #D97706 14%, var(--card)); border-color: #D97706; color: #B45309; }
+.ce-opt.gray input:checked + span { background: var(--soft); border-color: var(--muted); color: var(--text); }
+:root[data-theme="dark"] .ce-opt.ok input:checked + span { color: #86EFAC; } :root[data-theme="dark"] .ce-opt.bad input:checked + span { color: #FCA5A5; } :root[data-theme="dark"] .ce-opt.warn input:checked + span { color: #FCD34D; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ce-opt.ok input:checked + span { color: #86EFAC; } :root:not([data-theme="light"]) .ce-opt.bad input:checked + span { color: #FCA5A5; } :root:not([data-theme="light"]) .ce-opt.warn input:checked + span { color: #FCD34D; } }
+.cap-eval .ce-obs { flex: 1 1 100%; width: 100%; min-height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--input-line, var(--line)); background: var(--input, var(--card)); color: var(--text); font: inherit; font-size: 13px; }
+.cap-eval .ce-obs:focus { outline: none; border-color: var(--turq); box-shadow: 0 0 0 3px rgba(27, 199, 199, .18); }

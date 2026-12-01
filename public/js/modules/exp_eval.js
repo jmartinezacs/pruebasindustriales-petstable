@@ -148,13 +148,13 @@ export async function guardarEvaluacion(P, form, filas) {
 export async function etapaResultados(pane, ctx) {
   const { P } = ctx;
   const K = await consolidarResultados(P);
-  const enEval = EVALUA.includes(P.estado);
+  const enEval = P.estado === 'en_ejecucion' || EVALUA.includes(P.estado);   // v6.2: también en proceso
   const puedeEv = (a) => enEval && puedeArea(P, 'evaluar', a);
   const antes = ['registrada', 'en_preparacion', 'preparada'].includes(P.estado);
   const vis = misAreas(P);   // áreas propias abiertas y primero; las demás contraídas (se abren al tocarlas)
 
   pane.innerHTML = `${antes ? aviso('Se evalúa cuando la prueba ya inició.', '', 'circle-play') : ''}
-    ${P.estado === 'en_ejecucion' ? aviso('La evaluación se hace cuando la prueba se termina. Mientras tanto puede consultar lo registrado.', 'info', 'flag') : ''}
+    ${P.estado === 'en_ejecucion' ? aviso('Puede evaluar cada parámetro desde ahora (aquí o al registrar los datos). El veredicto del área se da al terminar la prueba.', 'info', 'flag') : ''}
     <div class="ev-legend">${Object.values(EVALUACION).map(([l, cls, ic]) => `<span class="ev-n ${cls}">${icon(ic)} ${esc(l)}</span>`).join('')}<span class="ev-n warn">${icon('hourglass')} Pendiente: complételo o márquelo con ?</span></div>
     ${K.areas.length ? '' : `<div class="card">${vacio('La prueba no tiene parámetros a evaluar.')}</div>`}
     ${[...K.areas].sort((x, y) => Number(!vis.includes(x)) - Number(!vis.includes(y))).map((a) => {
