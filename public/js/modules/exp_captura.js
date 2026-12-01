@@ -259,7 +259,7 @@ export async function registroForm(P) {
       }
 
       // 1b. Evaluación marcada en el mismo formulario (se valida antes de guardar nada)
-      const evaluar = [];
+      const porEvaluar = [];
       for (const x of planes) {
         if (!evalArea(x.m.area) || !form.querySelector(`[data-ev="${CSS.escape(x.pl.id)}"]`)) continue;
         const ev = form.querySelector(`input[name="ce_${CSS.escape(x.pl.id)}"]:checked`)?.value || '';
@@ -267,7 +267,7 @@ export async function registroForm(P) {
         const conDato = !x.pend && (x.modo === 'batch' ? x.filas.length > 0 : leerValor(form, x.m, `g_${x.pl.id}`).some((e) => e.v !== ''));
         if (ev && ev !== 'cumple' && !obs) { f[`co_${x.pl.id}`].focus(); setError(`Explique por qué "${x.m.nombre}" ${ev === 'no_cumple' ? 'no cumple' : 'no se pudo determinar'}.`); return false; }
         if (ev && ev !== 'no_determinado' && !conDato) { setError(`"${x.m.nombre}" no tiene valor: escríbalo o márquelo como "No se pudo determinar".`); return false; }
-        evaluar.push({ pl: x.pl, area: x.m.area, ev, obs });
+        porEvaluar.push({ pl: x.pl, area: x.m.area, ev, obs });
       }
 
       // 2. Batches que hacen falta (se crean solos con su número)
@@ -358,9 +358,9 @@ export async function registroForm(P) {
       }
 
       // 5b. Evaluación de cada parámetro. Se lee de nuevo: el servidor borra la evaluación de un parámetro cuyo valor cambió
-      if (evaluar.length) {
+      if (porEvaluar.length) {
         const { data: evs } = must(await sb.from('evaluaciones_prubind').select('id, plan_id, evaluacion, observaciones').eq('prueba_id', P.id).eq('ejecucion', ej).not('plan_id', 'is', null));
-        for (const { pl, area, ev, obs } of evaluar) {
+        for (const { pl, area, ev, obs } of porEvaluar) {
           const prev = evs.find((x) => x.plan_id === pl.id);
           const payload = { evaluacion: ev, observaciones: obs || 'Sin observaciones' };
           if (!ev) { if (prev) mustRow(await sb.from('evaluaciones_prubind').delete().eq('id', prev.id).select('id')); continue; }
