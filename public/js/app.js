@@ -268,11 +268,7 @@ async function route() {
     old.replaceWith(view);
     window.scrollTo(0, 0);
     document.body.classList.add('cargando'); // barra de carga bajo el encabezado
-    await r.mod.render(view, params);
-    // Ilustración de la sección junto al título de la vista
-    const intro = view.querySelector('.page-intro');
-    if (intro && r.ilus && !intro.querySelector('.pi-ilus')) intro.insertAdjacentHTML('afterbegin', `<span class="pi-ilus" aria-hidden="true">${emoji(r.ilus)}</span>`);
-    refreshIcons();
+    await r.mod.render(view, params);    refreshIcons();
   } catch (err) {
     console.error(err);
     $('#view').innerHTML = `<div class="card">${esc(errMsg(err))}</div>`;

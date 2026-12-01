@@ -175,7 +175,7 @@ function pintarPendientes() {
     </article>`;
   };
   const filtros = Object.keys(ACC).filter((k) => conteo[k]);
-  cont.innerHTML = `<div class="card-head center"><div><h3>${emoji('n_avisos', 'h-ilus')} Requieren tu intervención</h3><p>${porPrueba.size ? `${PEND.length} acción(es) en ${porPrueba.size} prueba(s)` : 'Según tu puesto'}</p></div>
+  cont.innerHTML = `<div class="card-head center"><div><h3>Requieren tu intervención</h3><p>${porPrueba.size ? `${PEND.length} acción(es) en ${porPrueba.size} prueba(s)` : 'Según tu puesto'}</p></div>
       <button class="btn primary" data-dash="nueva">${icon('flask-conical')} Nueva prueba</button></div>
     ${filtros.length > 1 ? `<div class="pend-filtros" role="tablist">${[['todas', 'Todas', PEND.length], ...filtros.map((k) => [k, ACC[k][2], conteo[k]])]
       .map(([k, l, n]) => `<button type="button" role="tab" class="pf ${filtroPend === k ? 'on' : ''}" data-dash="filtro" data-f="${k}" aria-selected="${filtroPend === k}">${k !== 'todas' ? icon(ACC[k][1]) : ''}${esc(l)} <b>${n}</b></button>`).join('')}</div>` : ''}
@@ -216,7 +216,7 @@ function actividadHTML(act) {
   const SEG = { nota: ['message-square', 'Nota'], estado: ['flag', 'Cambio de etapa'], sistema: ['cpu', 'Sistema'] };
   const grupos = [];
   act.forEach((s) => { const d = diaDe(s.created_at); if (!grupos.length || grupos[grupos.length - 1][0] !== d) grupos.push([d, []]); grupos[grupos.length - 1][1].push(s); });
-  return `<section class="card mt"><div class="card-head center"><div><h3>${emoji('n_bitacora', 'h-ilus')} Actividad reciente</h3><p>Notas del equipo y avances de las pruebas</p></div></div>
+  return `<section class="card mt"><div class="card-head center"><div><h3>Actividad reciente</h3><p>Notas del equipo y avances de las pruebas</p></div></div>
     ${act.length ? `<div class="feed">${grupos.map(([d, xs]) => `<div class="feed-day"><span>${esc(d)}</span></div>
       <ol class="feed-list">${xs.map((s) => `<li><button type="button" class="feed-item t-${esc(s.tipo)}" data-dash="#/pruebas?id=${esc(s.prueba_id)}&tab=seguimiento">
         <span class="feed-av">${s.usuario ? avatarHTML(s.usuario, s.foto_url, 'sm') : `<span class="feed-sys">${icon('cpu')}</span>`}<span class="feed-badge">${icon(SEG[s.tipo]?.[0] || 'dot')}</span></span>
