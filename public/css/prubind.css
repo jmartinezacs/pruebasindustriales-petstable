@@ -1591,3 +1591,12 @@ html.pt-navidad {
 :root .fabs .fab-bell .fab-badge.hidden { display: none; }
 @media (max-width: 720px) { :root .fab { width: 54px; height: 54px; } :root .fab svg:not(.bell-svg) { width: 24px; height: 24px; } :root .fabs .fab-bell .bell-svg { width: 48px; height: 48px; } }
 @media (prefers-reduced-motion: reduce) { :root .fab, :root .fab-cita::after, :root .fabs .fab-bell.has .bell-svg { animation: none !important; transition: none !important; } }
+
+/* ===================== v6.1 · Registro sencillo ===================== */
+.qty-in { display: flex; gap: 8px; }
+.qty-in input { flex: 1 1 auto; min-width: 0; }
+.qty-in select { flex: 0 0 96px; }
+.rg-ficha-tec { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.rg-ficha-tec > small { flex: 0 0 100%; font-size: 10.5px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rg-ficha-tec .evi-pick { margin: 0; }
+#ev-veredicto { margin-top: 26px; }

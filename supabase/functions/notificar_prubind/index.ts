@@ -19,7 +19,7 @@ const corto = (s: string, n = 90) => (s.length > n ? `${s.slice(0, n - 1)}…` :
 
 const EVENTOS = ['nueva_prueba', 'iniciada', 'terminada', 'lista_dictamen', 'dictamen', 'nota'];
 const DICTAMEN: Record<string, string> = {
-  aprobada: 'APROBADA', rechazada: 'RECHAZADA', requiere_repeticion: 'REQUIERE REPETICIÓN', pendiente_resultados: 'PENDIENTE DE RESULTADOS',
+  aprobada: 'APROBADA', rechazada: 'RECHAZADA', cerrada_aprobada: 'APROBADA', cerrada_rechazada: 'RECHAZADA', requiere_repeticion: 'REQUIERE REPETICIÓN', pendiente_resultados: 'PENDIENTE DE RESULTADOS',
 };
 
 // deno-lint-ignore no-explicit-any

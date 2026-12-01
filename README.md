@@ -430,3 +430,12 @@ Migración `20261021002200_prubind_v53_pendientes_hechos.sql`.
 - **Mi perfil** con tarjeta de identidad, mosaicos, sistema y versión, tarjeta de notificaciones (`.avisos`) y créditos.
 - Superficies `--hero-*` con diseño propio en claro y oscuro; entrada suave de cada vista y barra de carga entre vistas; todo se apaga con «reducir movimiento».
 - Notificaciones: la insignia de Android (`notif-badge.png` y `notif-badge-192.png`, `purpose: monochrome`) es la silueta del logotipo de Pet's Table; ícono opaco de 180 px para iPhone (`apple-touch-icon-180.png`).
+
+## v6.1 · Pruebas más sencillas (01/12/2026)
+- **Registro como el correo de Compras:** tipo, materia prima y proveedor (o receta, empaque o proceso), receta en la que se probará, cantidad aproximada, fecha de recepción (un día o rango), qué se busca evaluar, responsable y ficha técnica. El nombre de la prueba se arma solo. Ya no se piden en el registro la fecha de la prueba, la prioridad, el catálogo de objetivos ni los parámetros.
+- **La fecha de la prueba la pone el responsable** al iniciarla (o al editar el registro).
+- **4 etapas:** Registro → En proceso → Evaluación (incluye el veredicto de cada área) → Dictamen e informe. Aprobada o Rechazada **cierra la prueba** en el mismo paso.
+- **Informe** imprimible con todos los datos, notas del seguimiento, evaluaciones, dictamen y archivos (ficha técnica incluida).
+- El tipo «Cambio de proveedor» se llama «Materia prima o proveedor».
+- Encabezados de vista como en Ruta de calidad, sin ilustraciones junto a los títulos (6.0.2).
+- Migración `20261201003200_prubind_v61_simplificacion.sql` (columnas `fecha_recepcion`, `fecha_recepcion_fin`; cierre automático en `prubind_accion`); `notificar_prubind` acepta el aviso de dictamen con la prueba ya cerrada.

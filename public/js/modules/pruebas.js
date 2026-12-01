@@ -1,6 +1,6 @@
 // =====================================================================
 // Pruebas industriales: lista, registro (etapa 1) y expediente por etapas
-// Registro → En proceso → Resultados → Recomendaciones → Dictamen → Cierre.
+// Registro → En proceso → Evaluación (con el veredicto de cada área) → Dictamen e informe.
 // Cualquier persona registra la prueba (quien primero tenga conocimiento
 // de ella); los parámetros a evaluar los define el responsable de cada área.
 // La evidencia se adjunta en cada parámetro al registrar y en el dictamen.
@@ -9,10 +9,10 @@ import {
   sb, state, esc, icon, toast, errMsg, openModal, confirmDialog, checkForm, formValues, nullIfEmpty, numOrNull, must, mustRow,
   DataTable, paged, sanitizeSearch, debounce, fmtDate, fmtDateTime, fmtQty, pill, estadoPill, prioPill, puedeEn, autoridad,
   getCat, invalidateCat, opciones, ESTADOS_PRUEBA, etapasDe, CERRADAS, ABIERTAS, PRIORIDADES, CAMPOS_REGISTRO, AREAS, AREAS_ORDEN, avatarHTML, emptyState, errorState,
-  refreshIcons, todayISO, navigate, bindCounters, prefs, dayStartTs, dayEndTs, ayuda, avisar, fechaEjecTxt, fechaFinDe, emoji, ILUS_ESTADO,
+  refreshIcons, todayISO, navigate, bindCounters, prefs, dayStartTs, dayEndTs, ayuda, avisar, fechaEjecTxt, fechaFinDe, ADJ_ACCEPT, ADJ_MAX_MB,
 } from '../core.js';
-import { box, txt, cardHead, btn, iconBtn, aviso, vacio, accion } from './exp_comun.js';
-import { montarSelector, montarParametrosPrueba } from './exp_registro.js';
+import { box, txt, cardHead, btn, iconBtn, aviso, vacio, accion, subirArchivos, eviChips } from './exp_comun.js';
+import { montarParametrosPrueba } from './exp_registro.js';
 import { etapaProceso } from './exp_ejec.js';
 import { etapaResultados, etapaRecomendaciones } from './exp_eval.js';
 import { etapaDictamen, etapaCierre } from './exp_dict.js';
@@ -30,8 +30,8 @@ export default {
 
 // Etapa en la que se encuentra la prueba ('fin' = concluida)
 export const etapaDe = (estado, e = {}) => ({ registrada: 'registro', en_preparacion: 'registro', preparada: 'registro', en_ejecucion: 'proceso',
-  en_evaluacion: e.eval_faltantes > 0 ? 'resultados' : 'recomendaciones', pendiente_resultados: e.eval_faltantes > 0 ? 'resultados' : 'recomendaciones',
-  pendiente_dictamen: 'dictamen', requiere_repeticion: 'dictamen', aprobada: 'cierre', rechazada: 'cierre',
+  en_evaluacion: 'resultados', pendiente_resultados: 'resultados',
+  pendiente_dictamen: 'dictamen', requiere_repeticion: 'dictamen', aprobada: 'dictamen', rechazada: 'dictamen',
   cerrada_aprobada: 'fin', cerrada_rechazada: 'fin', cancelada: 'registro' }[estado] || 'registro');
 const objetoTxt = (p) => [p.receta_nombre || p.producto_nombre, p.materia_prima_nombre,
   p.proveedor_nombre, p.equipo_nombre, p.empaque, p.proceso].filter(Boolean).join(' · ');
@@ -43,7 +43,7 @@ async function renderLista(params) {
   root.innerHTML = `
     <section class="page-intro">
       <div><span class="eyebrow">Seguimiento</span><h1>Pruebas industriales</h1>
-        <p>Registro → En proceso → Evaluación → Recomendaciones → Dictamen → Cierre.</p></div>
+        <p>Registro → En proceso → Evaluación → Dictamen e informe.</p></div>
       <div class="page-actions">${btn('data-pl="csv"', 'download', 'Exportar CSV')}<button class="btn primary" data-pl="nueva">${icon('flask-conical')} Nueva prueba industrial</button></div>
     </section>
     <div class="card">
@@ -139,21 +139,10 @@ function exportarCSV(rows) {
 }
 
 // ============================== ETAPA 1 · REGISTRO ==============================
-// Datos de la prueba (folio, fecha, hora y quién registra se asignan solos),
-// prioridad y los parámetros del área de quien registra.
+// v6.1: lo mismo que Compras manda por correo (material, proveedor, receta, cantidad, fecha de
+// recepción, qué se busca, ficha técnica y responsable). Folio, fecha y quién registra se asignan
+// solos; la fecha de la prueba la pone después el responsable.
 // Devuelve el id creado, true al editar o false si se cancela
-const EJEMPLO_CAMBIO = {
-  producto_nuevo: 'Ej. Receta nueva de pavo con arroz',
-  cambio_formulacion: 'Ej. Reducir 10 % el filete de pollo y aumentar el recorte',
-  cambio_proveedor: 'Ej. Harina de arroz del proveedor alterno',
-  material_empaque: 'Ej. Film Chicken Chase formato 4x2',
-  cambio_proceso: 'Ej. Aumentar el tiempo de cocción 5 minutos',
-};
-const PRIO = {
-  normal: ['Normal'],
-  alta: ['Alta'],
-  urgente: ['Urgente'],
-};
 // Catálogos que se pueden ampliar desde el propio menú
 const ALTA = {
   receta_version_id: { tipo: 'receta', cat: 'versiones', opcion: 'Agregar receta nueva…', campo: 'Nombre de la receta', listo: 'Receta agregada.' },
@@ -163,95 +152,86 @@ const ALTA = {
 const NUEVO = '__nuevo__';
 // Encabezado de cada bloque del formulario
 const paso = (n, titulo, sub, extra = '') => `<div class="fs-step full"><span class="fs-num">${n}</span><div><b>${esc(titulo)}</b><small>${esc(sub)}</small></div>${extra}</div>`;
-const esOtro = (o) => /^otro\b/i.test(o?.nombre || '');
 
 export async function openRegistro(p = null) {
   let c;
   try {
-    const [tipos, versiones, materias, proveedores, objetivos, usuarios] = await Promise.all(['tipos', 'versiones', 'materias', 'proveedores', 'objetivos', 'usuarios'].map((n) => getCat(n)));
-    c = { tipos, versiones, materias, proveedores, objetivos, usuarios };
+    const [tipos, versiones, materias, proveedores, usuarios, unidades] = await Promise.all(['tipos', 'versiones', 'materias', 'proveedores', 'usuarios', 'unidades'].map((n) => getCat(n)));
+    c = { tipos, versiones, materias, proveedores, usuarios, unidades };
   } catch (err) { toast(errMsg(err), 'error'); return false; }
   const tiposAct = c.tipos.filter((t) => t.activo || t.codigo === p?.tipo);
   const recetasDe = (vs) => vs.filter((v) => v.estado === 'vigente' || v.id === p?.receta_version_id).sort((a, b) => (a.receta?.nombre || '').localeCompare(b.receta?.nombre || ''));
   const optsDe = {
     receta_version_id: (sel) => opciones(recetasDe(c.versiones), sel, { label: (v) => v.receta?.nombre || '—', vacio: 'Selecciona…' }),
     materia_prima_id: (sel) => opciones(c.materias.filter((m) => m.activo !== false || m.id === sel), sel),
-    proveedor_id: (sel) => opciones(c.proveedores.filter((m) => m.activo !== false || m.id === sel), sel, { vacio: 'Sin proveedor' }),
+    proveedor_id: (sel) => opciones(c.proveedores.filter((m) => m.activo !== false || m.id === sel), sel, { vacio: 'Selecciona…' }),
   };
-  const conNuevo = (campo, sel) => `${optsDe[campo](sel)}<option value="${NUEVO}">➕ ${ALTA[campo].opcion}</option>`;
-  const objetivosDe = (tipo, sel) => {
-    const xs = c.objetivos.filter((o) => (o.activo && (!o.tipo || o.tipo === tipo)) || o.id === sel)
-      .sort((a, b) => Number(esOtro(a)) - Number(esOtro(b)) || (a.orden ?? 0) - (b.orden ?? 0));
-    return opciones(xs, sel, { vacio: 'Selecciona el objetivo…' });
-  };
-  const ahora = new Intl.DateTimeFormat('es-MX', { dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Mexico_City' }).format(new Date());
-  let selector = null;
+  const conNuevo = (campo, sel) => `${optsDe[campo](sel)}<option value="${NUEVO}">${ALTA[campo].opcion}</option>`;
+  const kg = c.unidades.find((u) => u.simbolo === 'kg')?.id;
+  const puedeFecha = !!p && puedeEn(p, 'responsable');
+  // El nombre de la prueba se arma solo (materia prima · proveedor, o la receta, el empaque o el proceso); se puede cambiar
+  let nombreTocado = !!p;
   return openModal({
     title: p ? `Editar registro ${p.folio}` : 'Nueva prueba industrial', size: 'lg', submitText: p ? 'Guardar cambios' : 'Registrar prueba',
-    subtitle: p ? p.tipo_nombre : `Registra ${state.profile.nombre} · ${ahora.replace(/\.$/, '')}. El folio, la fecha y la hora se asignan al guardar.`,
+    subtitle: p ? p.tipo_nombre : 'El folio, la fecha y la hora de registro se asignan al guardar. La fecha de la prueba la pone el responsable.',
     body: `<div class="form-grid">
-        ${paso(1, 'Datos de la prueba', 'Qué se va a probar y para qué')}
+        ${paso(1, 'Qué se va a probar', 'Material, proveedor y receta')}
         <div class="field full"><label for="rg-tipo">Tipo de prueba <span class="req">*</span></label>
           <select id="rg-tipo" name="tipo" required ${p ? 'disabled' : ''}>${opciones(tiposAct, p?.tipo, { value: (t) => t.codigo })}</select><small class="hint" id="rg-desc"></small></div>
-        <div class="field full"><label for="rg-cam">Nombre de la prueba <span class="req">*</span> ${ayuda('Qué se va a probar, en pocas palabras.')}</label>
-          <input id="rg-cam" name="cambio" required minlength="3" maxlength="500" value="${esc(p?.cambio || '')}"></div>
-        <div class="field full"><label for="rg-obj">Objetivo <span class="req">*</span> ${ayuda('Qué se desea evaluar con la prueba. El catálogo de objetivos se administra en Catálogos.')}</label>
-          <select id="rg-obj" name="objetivo_id" required>${objetivosDe(p?.tipo, p?.objetivo_id)}</select></div>
-        <div class="field full hidden" id="rg-objd-w"><label for="rg-objd">Describa el objetivo <span class="req">*</span></label>
-          <input id="rg-objd" name="objetivo_desc" maxlength="500" value="${esc(p?.objetivo_desc || '')}"></div>
-        <div class="field" data-campo="receta"><label for="rg-rec">Receta <span class="req hidden" id="rg-rec-req">*</span> ${ayuda('Se usa la receta vigente. La prueba nunca modifica la receta oficial. Si no existe, elija «Agregar receta nueva».')}</label>
-          <select id="rg-rec" name="receta_version_id">${conNuevo('receta_version_id', p?.receta_version_id)}</select></div>
-        <div class="field" data-campo="materia_prima"><label for="rg-mp">Materia prima</label><select id="rg-mp" name="materia_prima_id">${conNuevo('materia_prima_id', p?.materia_prima_id)}</select></div>
+        <div class="field" data-campo="materia_prima"><label for="rg-mp">Materia prima <span class="req">*</span></label><select id="rg-mp" name="materia_prima_id">${conNuevo('materia_prima_id', p?.materia_prima_id)}</select></div>
         <div class="field" data-campo="proveedor"><label for="rg-prov">Proveedor</label><select id="rg-prov" name="proveedor_id">${conNuevo('proveedor_id', p?.proveedor_id)}</select></div>
-        <div class="field" data-campo="empaque"><label for="rg-emp">Material de empaque a probar</label><input id="rg-emp" name="empaque" maxlength="200" value="${esc(p?.empaque || '')}" placeholder="Ej. Film Chicken Chase formato 4x2"></div>
+        <div class="field" data-campo="receta"><label for="rg-rec">Receta en la que se probará ${ayuda('La receta oficial nunca se modifica con la prueba.')}</label>
+          <select id="rg-rec" name="receta_version_id">${conNuevo('receta_version_id', p?.receta_version_id)}</select></div>
+        <div class="field" data-campo="empaque"><label for="rg-emp">Material de empaque</label><input id="rg-emp" name="empaque" maxlength="200" value="${esc(p?.empaque || '')}" placeholder="Ej. Film formato 4x2"></div>
         <div class="field" data-campo="proceso"><label for="rg-proc">Proceso que cambia</label><input id="rg-proc" name="proceso" maxlength="200" value="${esc(p?.proceso || '')}"></div>
-        <div class="field full"><span class="label">Fecha de ejecución <span class="req">*</span> ${ayuda('Un solo día o de una fecha a otra. Si no se termina antes, la prueba se termina sola al acabar el último día.')}</span>
-          <div class="date-range-in"><input id="rg-fecha" name="fecha_planeada" type="date" required aria-label="Desde" value="${esc(p?.fecha_planeada || '')}">
-            <span>al</span><input id="rg-fecha2" name="fecha_fin" type="date" aria-label="Hasta (opcional)" value="${esc(p?.fecha_fin || '')}"><small class="hint">Deje la segunda vacía si es un solo día.</small></div></div>
-        <div class="field full"><label for="rg-resp">Responsable de la prueba <span class="req">*</span> ${ayuda('Es quien inicia y termina la prueba.')}</label>
+        <div class="field full"><label for="rg-cam">Nombre de la prueba <span class="req">*</span> ${ayuda('Se llena solo con lo que elija arriba; puede cambiarlo.')}</label>
+          <input id="rg-cam" name="cambio" required minlength="3" maxlength="500" value="${esc(p?.cambio || '')}"></div>
+
+        ${paso(2, 'Material para la prueba', 'Cuánto llega y cuándo')}
+        <div class="field"><label for="rg-cant">Cantidad aproximada</label>
+          <div class="qty-in"><input id="rg-cant" name="cantidad_evaluar" type="number" min="0" step="any" inputmode="decimal" value="${esc(p?.cantidad_evaluar ?? '')}" placeholder="Ej. 100">
+          <select name="cantidad_unidad_id" data-native aria-label="Unidad">${opciones(c.unidades.filter((u) => u.activo !== false), p?.cantidad_unidad_id || kg, { label: (u) => u.simbolo, vacio: null })}</select></div></div>
+        <div class="field"><span class="label">Fecha de recepción ${ayuda('Un día o de una fecha a otra. Déjela vacía si aún no se sabe.')}</span>
+          <div class="date-range-in"><input name="fecha_recepcion" type="date" aria-label="Recepción desde" value="${esc(p?.fecha_recepcion || '')}">
+            <span>al</span><input name="fecha_recepcion_fin" type="date" aria-label="Recepción hasta (opcional)" value="${esc(p?.fecha_recepcion_fin || '')}"></div></div>
+        ${puedeFecha ? `<div class="field full"><span class="label">Fecha de la prueba ${ayuda('La pone el responsable. Un día o de una fecha a otra; si no se termina antes, se termina sola al acabar el último día.')}</span>
+          <div class="date-range-in"><input name="fecha_planeada" type="date" aria-label="Desde" value="${esc(p?.fecha_planeada || '')}">
+            <span>al</span><input name="fecha_fin" type="date" aria-label="Hasta (opcional)" value="${esc(p?.fecha_fin || '')}"></div></div>` : ''}
+
+        ${paso(3, 'Objetivo y responsable', 'Qué se busca y quién la lleva')}
+        <div class="field full"><label for="rg-objd">¿Qué se busca evaluar? <span class="req">*</span></label>
+          <textarea id="rg-objd" name="objetivo_desc" required minlength="3" maxlength="500" rows="2" data-counter placeholder="Ej. La calidad del producto en la receta de Res">${esc(p?.objetivo_desc || '')}</textarea></div>
+        <div class="field full"><label for="rg-resp">Responsable de la prueba <span class="req">*</span> ${ayuda('Pone la fecha de la prueba, la inicia y la termina. Se le avisa al registrar.')}</label>
           <select id="rg-resp" name="responsable_inicial_id" required>${opciones(c.usuarios.filter((u) => u.activo !== false || u.id === p?.responsable_inicial_id).sort((a, b) => a.nombre.localeCompare(b.nombre)),
-            p?.responsable_inicial_id || p?.registrado_por || state.profile.id, { vacio: 'Selecciona…' })}</select></div>
-
-        ${paso(2, 'Prioridad', 'Qué tan pronto debe atenderse')}
-        <div class="field full"><div class="prio-seg" role="radiogroup" aria-label="Prioridad">${Object.entries(PRIO).map(([k, [l]]) => `<label class="prio-${k}"><input type="radio" name="prioridad" value="${k}" ${k === (p?.prioridad || 'normal') ? 'checked' : ''}>
-          <span><i class="pdot"></i><b>${l}</b></span></label>`).join('')}</div></div>
-        <div class="field full hidden" id="rg-just-w"><label for="rg-just" id="rg-just-l">¿Por qué es alta? <span class="req">*</span></label><input id="rg-just" name="prioridad_just" maxlength="300" value="${esc(p?.prioridad_just || '')}"></div>
-
-        ${p ? '' : `${paso(3, 'Parámetros a evaluar', 'Calidad, Producción, Seguridad y Mantenimiento; cada área define los suyos')}
-        <div class="full" id="rg-params"></div>`}
+            p?.responsable_inicial_id || null, { vacio: 'Selecciona…' })}</select></div>
+        ${p ? '' : `<div class="field full"><label for="rg-ficha">Ficha técnica (opcional)</label><input id="rg-ficha" name="ficha" type="file" multiple accept="${ADJ_ACCEPT}">
+          <small class="hint">PDF, foto o documento del proveedor. Hasta ${ADJ_MAX_MB} MB por archivo.</small></div>`}
       </div>`,
     onOpen: ({ form }) => {
       bindCounters(form);
       const tipoSel = () => p?.tipo || form.elements.tipo.value;
-      if (!p) selector = montarSelector(form.querySelector('#rg-params'), { getTipo: tipoSel, puedeDefinir: (area) => autoridad(tipoSel(), `evaluar_${area}`) });
-      const objetivo = () => {
-        const o = c.objetivos.find((x) => x.id === form.elements.objetivo_id.value);
-        const otro = esOtro(o);
-        form.querySelector('#rg-objd-w').classList.toggle('hidden', !otro);
-        form.elements.objetivo_desc.required = otro;
+      const nombreAuto = () => {
+        if (nombreTocado) return;
+        const t = c.tipos.find((x) => x.codigo === tipoSel()); const campos = t?.campos_registro || [];
+        const sel = (n, xs, lbl = (x) => x.nombre) => { const v = form.elements[n]?.value; const x = v && v !== NUEVO ? xs.find((y) => y.id === v) : null; return x ? lbl(x) : ''; };
+        const partes = [campos.includes('materia_prima') ? sel('materia_prima_id', c.materias) : '', campos.includes('proveedor') ? sel('proveedor_id', c.proveedores) : '',
+          campos.includes('empaque') ? form.elements.empaque.value.trim() : '', campos.includes('proceso') ? form.elements.proceso.value.trim() : ''].filter(Boolean);
+        if (!partes.length && campos.includes('receta')) partes.push(sel('receta_version_id', c.versiones, (v) => v.receta?.nombre || ''));
+        form.elements.cambio.value = partes.join(' · ');
       };
+      form.elements.cambio.addEventListener('input', () => { nombreTocado = form.elements.cambio.value.trim() !== ''; });
       const sync = () => {
         const t = c.tipos.find((x) => x.codigo === tipoSel());
         const campos = t?.campos_registro || [];
         form.querySelector('#rg-desc').textContent = t?.descripcion || '';
         form.querySelectorAll('[data-campo]').forEach((w) => w.classList.toggle('hidden', !campos.includes(w.dataset.campo)));
-        const recObl = t?.codigo === 'cambio_formulacion';
-        form.querySelector('#rg-rec-req').classList.toggle('hidden', !recObl);
-        form.elements.receta_version_id.required = recObl && campos.includes('receta');
-        form.elements.cambio.placeholder = EJEMPLO_CAMBIO[t?.codigo] || 'Describa brevemente qué se va a probar';
-        const actual = form.elements.objetivo_id.value;
-        form.elements.objetivo_id.innerHTML = objetivosDe(t?.codigo, actual);
-        objetivo();
-        selector?.recargar();
-      };
-      const prio = () => {
-        const v = form.querySelector('input[name=prioridad]:checked')?.value;
-        form.querySelector('#rg-just-w').classList.toggle('hidden', v === 'normal');
-        form.querySelector('#rg-just-l').firstChild.textContent = v === 'urgente' ? '¿Por qué es urgente? ' : '¿Por qué es alta? ';
+        form.elements.materia_prima_id.required = campos.includes('materia_prima');
+        form.elements.receta_version_id.required = t?.codigo === 'cambio_formulacion';
+        form.elements.cambio.placeholder = t?.codigo === 'producto_nuevo' ? 'Nombre de la receta nueva' : 'Se llena solo';
+        nombreAuto();
       };
       form.elements.tipo.addEventListener('change', sync); sync();
-      form.elements.objetivo_id.addEventListener('change', objetivo);
-      form.querySelectorAll('input[name=prioridad]').forEach((r) => r.addEventListener('change', prio)); prio();
+      ['materia_prima_id', 'proveedor_id', 'receta_version_id', 'empaque', 'proceso'].forEach((n) => form.elements[n]?.addEventListener(n === 'empaque' || n === 'proceso' ? 'input' : 'change', nombreAuto));
       // "Agregar … nuevo" desde el menú
       Object.keys(ALTA).forEach((campo) => {
         const sel = form.elements[campo]; let previo = sel.value;
@@ -260,7 +240,7 @@ export async function openRegistro(p = null) {
           if (sel.value !== NUEVO) { previo = sel.value; return; }
           const A = ALTA[campo];
           const r = await confirmDialog({ title: A.opcion.replace('…', ''), message: A.tipo === 'receta'
-            ? 'Se crea la receta y queda disponible para todas las pruebas. Sus ingredientes se capturan en la formulación de la prueba o en Recetas.'
+            ? 'Se crea la receta y queda disponible para todas las pruebas. Sus ingredientes se capturan en Recetas.'
             : 'Queda guardado en el catálogo para usarlo en otras pruebas.', confirmText: 'Agregar', input: { label: A.campo, required: true, maxlength: 150 } });
           if (!r) { sel.value = previo; return; }
           try {
@@ -268,40 +248,44 @@ export async function openRegistro(p = null) {
             invalidateCat(A.cat); if (campo === 'receta_version_id') invalidateCat('productos');
             c[A.cat] = await getCat(A.cat, { force: true });
             sel.innerHTML = conNuevo(campo, id); sel.value = id; previo = id;
+            nombreAuto();
             toast(A.listo, 'success');
           } catch (err) { toast(errMsg(err), 'error'); sel.value = previo; }
         });
       });
     },
     onSubmit: async ({ form }) => {
-      const prioridad = form.querySelector('input[name=prioridad]:checked')?.value || 'normal';
-      if (!checkForm(form, { prioridad_just: (v) => (prioridad !== 'normal' && !v.trim() ? 'Explique el motivo de la prioridad.' : ''),
-        fecha_fin: (v) => (v && v < form.elements.fecha_planeada.value ? 'La fecha final no puede ser anterior a la inicial.' : '') })) return false;
+      const f = form.elements;
+      if (!checkForm(form, {
+        fecha_recepcion_fin: (v) => (v && (!f.fecha_recepcion.value || v < f.fecha_recepcion.value) ? 'La fecha final de recepción no puede ser anterior a la inicial.' : ''),
+        fecha_fin: (v) => (v && (!f.fecha_planeada?.value || v < f.fecha_planeada.value) ? 'La fecha final no puede ser anterior a la inicial.' : ''),
+      })) return false;
       const v = formValues(form);
       const t = c.tipos.find((x) => x.codigo === (p?.tipo || v.tipo));
       const campo = (k, val) => ((t?.campos_registro || []).includes(k) && val !== NUEVO ? nullIfEmpty(val) : null);
-      const obj = c.objetivos.find((x) => x.id === v.objetivo_id);
-      const params = selector?.leer();
+      const cant = numOrNull(v.cantidad_evaluar);
       const payload = {
-        objetivo_id: nullIfEmpty(v.objetivo_id), objetivo_desc: esOtro(obj) ? nullIfEmpty(v.objetivo_desc) : null, cambio: v.cambio.trim(),
-        prioridad, prioridad_just: prioridad === 'normal' ? null : v.prioridad_just,
+        cambio: v.cambio.trim(), objetivo_desc: v.objetivo_desc.trim(),
         receta_version_id: campo('receta', v.receta_version_id), materia_prima_id: campo('materia_prima', v.materia_prima_id),
         proveedor_id: campo('proveedor', v.proveedor_id), empaque: campo('empaque', v.empaque), proceso: campo('proceso', v.proceso),
-        fecha_planeada: nullIfEmpty(v.fecha_planeada), fecha_fin: nullIfEmpty(v.fecha_fin), responsable_inicial_id: nullIfEmpty(v.responsable_inicial_id),
+        cantidad_evaluar: cant, cantidad_unidad_id: cant == null ? null : nullIfEmpty(v.cantidad_unidad_id),
+        fecha_recepcion: nullIfEmpty(v.fecha_recepcion), fecha_recepcion_fin: nullIfEmpty(v.fecha_recepcion_fin),
+        responsable_inicial_id: nullIfEmpty(v.responsable_inicial_id),
+        ...(puedeFecha ? { fecha_planeada: nullIfEmpty(v.fecha_planeada), fecha_fin: nullIfEmpty(v.fecha_fin) } : {}),
       };
       if (p) { mustRow(await sb.from('pruebas_prubind').update(payload).eq('id', p.id).select('id')); toast('Registro actualizado.', 'success'); return true; }
       const { data } = must(await sb.from('pruebas_prubind').insert({ ...payload, tipo: v.tipo, registrado_por: state.profile.id }).select('id, folio').single());
       avisar('nueva_prueba', data.id);
-      // Parámetros del área de quien registra
-      try {
-        if (params.ids.length) must(await sb.rpc('prubind_definir_parametros', { p_prueba: data.id, p_agregar: params.ids, p_quitar: [] }));
-      } catch (err) { toast(`Prueba ${data.folio} registrada, pero: ${errMsg(err)}. Revise los parámetros en el expediente.`, 'warning', 8000); return data.id; }
-      toast(`Prueba registrada con folio ${data.folio}.`, 'success');
+      const avisos = [];
+      const fichas = [...(f.ficha?.files || [])];
+      if (fichas.length) {
+        try { await subirArchivos(data, fichas, { etapa: 'registro', descripcion: 'Ficha técnica' }); } catch (err) { avisos.push(`la ficha técnica no se subió (${errMsg(err)})`); }
+      }
+      toast(avisos.length ? `Prueba ${data.folio} registrada, pero ${avisos.join(' y ')}.` : `Prueba registrada con folio ${data.folio}.`, avisos.length ? 'warning' : 'success', avisos.length ? 8000 : 4200);
       return data.id;
     },
   });
 }
-
 
 // ============================== EXPEDIENTE ==============================
 async function cargar(id) {
@@ -323,9 +307,9 @@ async function renderDetalle(id, tab) {
     refreshIcons(); return;
   }
   // Pestañas de versiones anteriores
-  const ALIAS_TAB = { preparacion: 'registro', ejecucion: 'proceso', evaluacion: 'resultados', complementarias: 'proceso', evidencia: 'proceso' };
+  const ALIAS_TAB = { preparacion: 'registro', ejecucion: 'proceso', evaluacion: 'resultados', complementarias: 'proceso', evidencia: 'proceso', recomendaciones: 'resultados', cierre: 'dictamen' };
   const actual = etapaDe(P.estado, E);
-  tabActual = ALIAS_TAB[tab] || tab || (actual === 'fin' ? 'cierre' : actual);
+  tabActual = ALIAS_TAB[tab] || tab || (actual === 'fin' ? 'dictamen' : actual);
   ejecSel = null;
   pintar();
   root.addEventListener('click', onClick);
@@ -401,10 +385,26 @@ function accionesHTML() {
   if (antes && puedeEn(P, 'preparar')) B('editar', 'pencil', 'Editar registro');
   if (e === 'en_ejecucion' && puedeEn(P, 'responsable')) B('terminar', 'flag', 'Terminar prueba', 'navy');
   if (e === 'requiere_repeticion' && (puedeEn(P, 'preparar') || autoridad(P.tipo, 'dictaminar'))) B('nueva_ejecucion', 'repeat', 'Iniciar nueva ejecución', 'primary');
-  b.push(`<button class="btn secondary" data-pa="imprimir">${icon('printer')} Expediente</button>`);
+  b.push(`<button class="btn secondary" data-pa="imprimir">${icon('printer')} Informe</button>`);
   if (!CERRADAS.includes(e) && puedeEn(P, 'cancelar')) B('cancelar', 'ban', 'Cancelar prueba', 'cancel-btn');
   if (e === 'registrada' && (P.registrado_por === state.profile.id || state.isAdmin)) B('eliminar', 'trash-2', 'Eliminar', 'del-btn');
   return b.join('');
+}
+
+// v6.1: Recomendaciones va dentro de Evaluación y Cierre dentro de Dictamen
+const TAB_UNIDA = { recomendaciones: 'resultados', cierre: 'dictamen' };
+async function tabEvaluacion(pane, ctx) {
+  pane.innerHTML = '<div id="ev-parametros"></div><div id="ev-veredicto"><div class="section-label">Veredicto de cada área</div></div>';
+  await etapaResultados(pane.querySelector('#ev-parametros'), ctx);
+  const v = document.createElement('div'); pane.querySelector('#ev-veredicto').appendChild(v);
+  await etapaRecomendaciones(v, ctx);
+}
+async function tabDictamen(pane, ctx) {
+  // Cerrada o cancelada: informe y dictamen; antes: dictamen y, debajo, el informe para imprimir el avance
+  if ([...CERRADAS, 'aprobada', 'rechazada'].includes(ctx.P.estado)) { await etapaCierre(pane, ctx); return; }
+  pane.innerHTML = '<div id="dc-dictamen"></div><div id="dc-informe" class="mt"></div>';
+  await etapaDictamen(pane.querySelector('#dc-dictamen'), ctx);
+  await etapaCierre(pane.querySelector('#dc-informe'), ctx);
 }
 
 async function refrescar(tab = tabActual, ejecucion = null) {
@@ -414,7 +414,7 @@ async function refrescar(tab = tabActual, ejecucion = null) {
     const [np, ne] = await cargar(P.id);
     if (!root) return;
     if (!np) { navigate('#/pruebas'); return; }
-    P = np; E = ne; tabActual = tab; ejecSel = ejecucion;
+    P = np; E = ne; tabActual = TAB_UNIDA[tab] || tab; ejecSel = ejecucion;
     pintar();
     await cargarTab();
   } catch (err) { toast(errMsg(err), 'error'); }
@@ -435,8 +435,7 @@ async function cargarTab() {
   const tab = tabActual;
   const ctx = { P, E, ejecucion: ejecSel, refrescar };
   try {
-    const f = { registro: tabRegistro, proceso: etapaProceso, resultados: etapaResultados,
-      recomendaciones: etapaRecomendaciones, dictamen: etapaDictamen, cierre: etapaCierre, seguimiento: tabSeguimiento }[tab] || tabRegistro;
+    const f = { registro: tabRegistro, proceso: etapaProceso, resultados: tabEvaluacion, dictamen: tabDictamen, seguimiento: tabSeguimiento }[tab] || tabRegistro;
     await f(pane, ctx);
     bindCounters(pane);
   } catch (err) {
@@ -464,7 +463,13 @@ async function onClick(e) {
         const sinPar = E.sin_parametros || [];
         const lineas = AREAS_ORDEN.map((a) => `<li>${icon(AREAS[a].ico)} <b>${esc(AREAS[a].label)}:</b> ${(E.areas || []).includes(a) ? 'parámetros definidos'
           : sinPar.includes(a) ? 'sin nada que evaluar' : 'sin parámetros aún'}</li>`).join('');
-        if (!await confirmDialog({ title: `Iniciar ${P.folio}`, html: `<p>Se avisará a las áreas para que registren.</p><ul class="ini-areas">${lineas}</ul>`, confirmText: 'Iniciar prueba' })) return;
+        // El responsable confirma la fecha en que se hace la prueba (hoy, si no la había puesto)
+        const r = await confirmDialog({ title: `Iniciar ${P.folio}`, html: `<p>Se avisará a las áreas para que registren.</p><ul class="ini-areas">${lineas}</ul>`, confirmText: 'Iniciar prueba',
+          input: { label: 'Fecha de la prueba', type: 'date', required: true, value: P.fecha_planeada || todayISO() } });
+        if (!r) return;
+        if (r.value !== P.fecha_planeada) {
+          mustRow(await sb.from('pruebas_prubind').update({ fecha_planeada: r.value, fecha_fin: P.fecha_fin && P.fecha_fin > r.value ? P.fecha_fin : null }).eq('id', P.id).select('id'));
+        }
         await accion(P.id, 'iniciar'); toast('Prueba iniciada.', 'success'); refrescar('proceso'); return;
       }
       case 'terminar': {
@@ -476,7 +481,7 @@ async function onClick(e) {
       case 'nueva_ejecucion':
         if (!await confirmDialog({ title: 'Nueva ejecución', message: `Se abrirá la ejecución #${P.ejecucion_actual + 1} vinculada a ${P.folio}, con los mismos parámetros a evaluar. El historial anterior se conserva.`, confirmText: 'Iniciar' })) return;
         await accion(P.id, 'nueva_ejecucion'); toast('Nueva ejecución abierta.', 'success'); refrescar('proceso'); return;
-      case 'imprimir': tabActual = 'cierre'; refrescar('cierre'); return;
+      case 'imprimir': tabActual = 'dictamen'; refrescar('dictamen'); return;
       case 'cancelar': {
         const r = await confirmDialog({ title: `Cancelar ${P.folio}`, message: 'La prueba quedará cancelada y no podrá modificarse. Su información se conserva.', confirmText: 'Cancelar prueba', danger: true,
           input: { label: 'Motivo de la cancelación', required: true, maxlength: 500 } });
@@ -496,7 +501,11 @@ async function onClick(e) {
 async function tabRegistro(pane) {
   const editable = ['registrada', 'en_preparacion', 'preparada'].includes(P.estado) && puedeEn(P, 'preparar');
   // Puesto de quien registró (para la tarjeta de la persona)
-  let puesto = '', resp = null;
+  let puesto = '', resp = null, fichas = [];
+  try {
+    const { data } = await sb.from('adjuntos_prubind').select('id, nombre, ruta').eq('prueba_id', P.id).eq('etapa', 'registro').order('created_at');
+    fichas = data || [];
+  } catch { /* sin adjuntos */ }
   try {
     const [us, ps] = await Promise.all([getCat('usuarios'), getCat('puestos')]);
     const u = us.find((x) => x.id === P.registrado_por);
@@ -515,13 +524,17 @@ async function tabRegistro(pane) {
         <div class="rg-top"><span class="pc-folio mono">${esc(P.folio)}</span><span class="rg-tipo">${esc(P.tipo_nombre)}</span>
           ${editable ? `<span class="rg-edit">${btn('data-pa="editar"', 'pencil', 'Editar', 'ghost sm')}</span>` : ''}</div>
         <h3 class="rg-nombre">${esc(P.cambio)}</h3>
-        <p class="rg-obj">${icon('target')}<span><small>Objetivo</small>${esc(P.objetivo_desc || P.objetivo_nombre || 'Sin objetivo')}${P.objetivo_desc && P.objetivo_nombre && !/^otro/i.test(P.objetivo_nombre) ? ` · <span class="cell-sub">${esc(P.objetivo_nombre)}</span>` : ''}</span></p>
+        <p class="rg-obj">${icon('target')}<span><small>Qué se busca evaluar</small>${esc(P.objetivo_desc || P.objetivo_nombre || 'Sin objetivo')}</span></p>
         <div class="rg-datos">
-          ${dato('calendar', 'Fecha de ejecución', `<span class="rd-fecha">${fecha}</span>`)}
+          ${(P.campos_registro || []).filter((k) => VAL[k]).map((k) => dato(ICO[k] || 'circle', k === 'receta' ? 'Receta en la que se prueba' : CAMPOS_REGISTRO[k], esc(VAL[k]))).join('')}
+          ${P.cantidad_evaluar != null ? dato('scale', 'Cantidad aproximada', esc(fmtQty(P.cantidad_evaluar, P.cantidad_unidad || ''))) : ''}
+          ${dato('truck', 'Recepción del material', P.fecha_recepcion ? `<span class="rd-fecha">${esc(fmtDate(P.fecha_recepcion))}${P.fecha_recepcion_fin && P.fecha_recepcion_fin !== P.fecha_recepcion ? ` al ${esc(fmtDate(P.fecha_recepcion_fin))}` : ''}</span>` : '<span class="cell-sub">Sin fecha</span>')}
+          ${dato('calendar', 'Fecha de la prueba', P.fecha_planeada ? `<span class="rd-fecha">${fecha}</span>` : '<span class="cell-sub">La pone el responsable al iniciar</span>')}
           ${dato('user-check', 'Responsable', `<span class="rd-resp">${avatarHTML(resp?.nombre || P.responsable_inicial_nombre || P.registrado_por_nombre, resp?.foto_url, 'xs')} ${esc(resp?.nombre || P.responsable_inicial_nombre || P.registrado_por_nombre)}</span>`)}
-          ${dato('flag', 'Prioridad', `${prioPill(P.prioridad)}${P.prioridad_just ? `<span class="rd-sub">${esc(P.prioridad_just)}</span>` : ''}`)}
-          ${(P.campos_registro || []).filter((k) => VAL[k]).map((k) => dato(ICO[k] || 'circle', CAMPOS_REGISTRO[k], esc(VAL[k]))).join('')}
+          ${P.prioridad !== 'normal' ? dato('flag', 'Prioridad', `${prioPill(P.prioridad)}${P.prioridad_just ? `<span class="rd-sub">${esc(P.prioridad_just)}</span>` : ''}`) : ''}
         </div>
+        <div class="rg-ficha-tec"><small>Ficha técnica</small>${eviChips(fichas) || '<span class="cell-sub">Sin ficha técnica.</span>'}
+          ${editable ? `<label class="btn ghost sm">${icon('paperclip')} Adjuntar ficha técnica<input type="file" id="rg-ficha-add" class="sr-only" multiple accept="${ADJ_ACCEPT}"></label>` : ''}</div>
       </div>
       <aside class="rg-persona">
         <small>Registró la prueba</small>
@@ -534,6 +547,12 @@ async function tabRegistro(pane) {
     <div id="rg-par"></div>`;
   refreshIcons();
   const recargar = () => refrescar('registro');
+  pane.querySelector('#rg-ficha-add')?.addEventListener('change', async (e) => {
+    const files = [...e.target.files];
+    if (!files.length) return;
+    try { await subirArchivos(P, files, { etapa: 'registro', descripcion: 'Ficha técnica' }); toast('Ficha técnica adjuntada.', 'success'); recargar(); }
+    catch (err) { toast(errMsg(err), 'error'); }
+  });
   await montarParametrosPrueba(pane.querySelector('#rg-par'), P, recargar);
 }
 

@@ -113,18 +113,19 @@ export const ESTADOS_PRUEBA = {
   en_evaluacion:        { label: 'Evaluación de resultados', cls: 'violet', etapa: 4 },
   pendiente_resultados: { label: 'Pendiente de resultados',  cls: 'warn',   etapa: 4 },
   pendiente_dictamen:   { label: 'Pendiente de dictamen',    cls: 'warn',   etapa: 6 },
-  aprobada:             { label: 'Aprobada · por cerrar',    cls: 'ok',     etapa: 7 },
-  rechazada:            { label: 'Rechazada · por cerrar',   cls: 'bad',    etapa: 7 },
+  aprobada:             { label: 'Aprobada',    cls: 'ok',     etapa: 7 },
+  rechazada:            { label: 'Rechazada',   cls: 'bad',    etapa: 7 },
   requiere_repeticion:  { label: 'Requiere repetición',      cls: 'warn',   etapa: 6 },
-  cerrada_aprobada:     { label: 'Cerrada y aprobada',       cls: 'ok',     etapa: 8 },
-  cerrada_rechazada:    { label: 'Cerrada y rechazada',      cls: 'bad',    etapa: 8 },
+  cerrada_aprobada:     { label: 'Aprobada',                cls: 'ok',     etapa: 8 },
+  cerrada_rechazada:    { label: 'Rechazada',      cls: 'bad',    etapa: 8 },
   cancelada:            { label: 'Cancelada',                cls: 'bad',    etapa: 0 },
 };
 // Etapas según el flujo de información acordado (narración del 20/10/2026). Desde v5.6 los análisis de
 // laboratorio y sensoriales (antes "Evaluaciones complementarias") se registran En proceso, para toda la prueba.
+// v6.1: cuatro etapas. La Evaluación incluye el veredicto de cada área (antes "Recomendaciones") y el
+// Dictamen cierra la prueba e incluye el informe (antes "Cierre").
 export const ETAPAS = [['registro', 'Registro', 'clipboard-pen'], ['proceso', 'En proceso', 'factory'],
-  ['resultados', 'Evaluación', 'list-checks'], ['recomendaciones', 'Recomendaciones', 'lightbulb'],
-  ['dictamen', 'Dictamen y aprobación', 'gavel'], ['cierre', 'Cierre', 'archive']];
+  ['resultados', 'Evaluación', 'list-checks'], ['dictamen', 'Dictamen e informe', 'gavel']];
 // Los análisis de laboratorio y sensoriales solo aplican a materia prima, reformulación y producto nuevo
 export const TIPOS_COMPLEMENTARIAS = ['producto_nuevo', 'cambio_formulacion', 'cambio_proveedor'];
 export const etapasDe = () => ETAPAS;

@@ -16,16 +16,17 @@ import { consolidarResultados, listaEval, enlazarEval, guardarEvaluacion } from 
 const DICT = { aprobada: ['Aprobada · implementación autorizada', 'ok'], rechazada: ['Rechazada', 'bad'], requiere_repeticion: ['Requiere repetición', 'warn'], pendiente_resultados: ['Pendiente de resultados', 'warn'] };
 
 async function consolidado(P) {
-  const [batches, lotes, controles, dict, adj, RES] = await Promise.all([
+  const [batches, lotes, controles, dict, notas, adj, RES] = await Promise.all([
     sb.from('v_batches_prubind').select('*').eq('prueba_id', P.id).order('ejecucion').order('numero'),
     sb.from('lotes_diarios_prubind').select('*').eq('prueba_id', P.id).order('fecha'),
     sb.from('ejecucion_controles_prubind').select('*').eq('prueba_id', P.id).order('created_at'),
     sb.from('dictamenes_prubind').select('*, por:usuarios_prubind!dictamenes_prubind_emitido_por_fkey(nombre), motivo:motivos_prubind(nombre)').eq('prueba_id', P.id).order('created_at'),
+    sb.from('v_seguimiento_prubind').select('id, tipo, texto, created_at, usuario').eq('prueba_id', P.id).eq('tipo', 'nota').order('created_at'),
     sb.from('adjuntos_prubind').select('id, nombre, ruta, etapa, plan_id, batch_id, created_at, tipo:tipos_evidencia_prubind(nombre), subio:usuarios_prubind!adjuntos_prubind_subido_por_fkey(nombre)').eq('prueba_id', P.id).order('created_at'),
     consolidarResultados(P),
   ]);
-  [batches, lotes, controles, dict, adj].forEach((r) => { if (r.error) throw r.error; });
-  return { B: batches.data, L: lotes.data, C: controles.data, D: dict.data, ADJ: adj.data, RES };
+  [batches, lotes, controles, dict, notas, adj].forEach((r) => { if (r.error) throw r.error; });
+  return { B: batches.data, L: lotes.data, C: controles.data, D: dict.data, N: notas.data, ADJ: adj.data, RES };
 }
 
 function resumenHTML(P, K, ej) {
@@ -115,7 +116,7 @@ async function dictamenForm(P, aprobable, noCumple) {
         </div>${aprobable ? '' : '<small class="hint">"Aprobada" no está disponible: faltan evaluaciones o recomendaciones de las áreas.</small>'}</div>
       <div class="field"><label for="dc-t">Conclusión</label><textarea id="dc-t" name="texto" maxlength="1000" rows="3" placeholder="${noCumple ? 'Obligatoria para aprobar con parámetros que no cumplen, para rechazar y para repetir la prueba' : 'Obligatoria para rechazar o repetir la prueba'}"></textarea></div>
       <div class="field"><label for="dc-f">Evidencia (opcional)</label><input id="dc-f" name="archivos" type="file" multiple accept="${ADJ_ACCEPT}"><small class="hint">Fotos, reportes o documentos que respaldan el dictamen.</small></div>
-      ${aviso('Al aprobar, Alta Dirección autoriza implementar el cambio. Después, la Gerencia de Procesos y Mejora Continua cierra la prueba.', '', 'info')}`,
+      ${aviso('Aprobada o Rechazada cierra la prueba y se avisa a quien la registró. Requiere repetición o Pendiente de resultados la dejan abierta.', '', 'info')}`,
     onSubmit: async ({ form, setError }) => {
       const d = form.querySelector('input[name=d]:checked')?.value;
       if (!d) { setError('Seleccione el dictamen.'); return false; }
@@ -137,8 +138,7 @@ async function dictamenForm(P, aprobable, noCumple) {
 export async function etapaCierre(pane, ctx) {
   const { P, E } = ctx;
   if (!['aprobada', 'rechazada', 'cerrada_aprobada', 'cerrada_rechazada', 'cancelada'].includes(P.estado)) {
-    pane.innerHTML = `${aviso('El cierre se realiza después del dictamen aprobado o rechazado.')}
-      <div class="card mt">${cardHead('Expediente', 'Puede imprimir el avance de la prueba en cualquier momento.', btn('data-ci="imprimir"', 'printer', 'Imprimir expediente'))}</div>`;
+    pane.innerHTML = `<div class="card">${cardHead('Informe de la prueba', 'Todo lo registrado hasta ahora: datos, notas, evaluaciones y dictamen. Puede imprimirlo o guardarlo en PDF en cualquier momento.', btn('data-ci="imprimir"', 'printer', 'Imprimir informe'))}</div>`;
     refreshIcons();
     pane.addEventListener('click', async (e) => {
       if (!e.target.closest('[data-ci="imprimir"]')) return;
@@ -152,7 +152,7 @@ export async function etapaCierre(pane, ctx) {
   const aprobada = ['aprobada', 'cerrada_aprobada'].includes(P.estado);
   pane.innerHTML = `
     <div class="grid grid-main">
-      <div class="card">${cardHead('Expediente de cierre', '', btn('data-ci="imprimir"', 'printer', 'Imprimir expediente'))}
+      <div class="card">${cardHead('Informe de la prueba', '', btn('data-ci="imprimir"', 'printer', 'Imprimir informe'))}
         <div class="detail-grid">
           ${box('Folio', `<b class="mono">${esc(P.folio)}</b>`)}
           ${box('Estado', estadoPill(P.estado))}
@@ -164,10 +164,10 @@ export async function etapaCierre(pane, ctx) {
         </div>
         <div class="section-title">${icon('list-checks')} Resultados y recomendaciones</div>${resumenHTML(P, K, P.ejecucion_actual)}
       </div>
-      <div class="card">${cardHead('Cierre', 'Lo realiza la Gerencia de Procesos y Mejora Continua.')}
+      <div class="card">${cardHead('Dictamen', P.cerrada_at ? 'La prueba quedó cerrada con el dictamen.' : '')}
         ${aprobada ? aviso(`<b>Implementación autorizada</b> en el dictamen de Alta Dirección${ult ? ` (${esc(ult.por?.nombre || '')} · ${fmtDateTime(ult.created_at)})` : ''}.`, '', 'badge-check') : ''}
         ${puedeCerrar ? `<button class="btn navy block" data-ci="cerrar">${icon('archive')} Cerrar prueba</button>` : ['aprobada', 'rechazada'].includes(P.estado) ? aviso('Cierra quien tenga autoridad de cierre para este tipo de prueba.') : ''}
-        ${P.cerrada_at ? aviso(`Prueba cerrada por ${esc(P.cerrada_por_nombre || '')} el ${fmtDateTime(P.cerrada_at)}.`, '', 'archive') : ''}
+        ${P.cerrada_at ? aviso(`Dictamen emitido y prueba cerrada por${esc(P.cerrada_por_nombre || '')} el ${fmtDateTime(P.cerrada_at)}.`, '', 'archive') : ''}
       </div>
     </div>`;
   refreshIcons();
@@ -199,8 +199,8 @@ function logoURL() {
 // Expediente imprimible (ventana aparte, sin depender de estilos externos). Solo incluye las secciones con datos.
 async function imprimir(P, datos) {
   const w = window.open('', '_blank');
-  if (!w) { toast('Permita ventanas emergentes para imprimir el expediente.', 'warning'); return; }
-  w.document.write('<p style="font:14px Segoe UI,Arial,sans-serif;margin:24px">Preparando expediente…</p>');
+  if (!w) { toast('Permita ventanas emergentes para imprimir el informe.', 'warning'); return; }
+  w.document.write('<p style="font:14px Segoe UI,Arial,sans-serif;margin:24px">Preparando informe…</p>');
   const K = await datos;
   let usuarios = [], puestos = [];
   try { [usuarios, puestos] = await Promise.all([getCat('usuarios'), getCat('puestos')]); } catch { /* sin puestos */ }
@@ -217,7 +217,7 @@ async function imprimir(P, datos) {
   const areasRes = AREAS_ORDEN.filter((a) => conDatos.some((f) => f.area === a));
   const firma = (rol, nombre, id, fecha) => `<div class="firma"><div class="linea"></div><b>${esc(nombre || '')}</b><span>${esc(puestoDe(id))}</span><small>${esc(rol)}${fecha ? ` · ${esc(fmtDateTime(fecha))}` : ''}</small></div>`;
   const logo = logoURL();
-  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(P.folio)} · Expediente</title>
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(P.folio)} · Informe</title>
     <style>body{font:12px/1.45 Segoe UI,Arial,sans-serif;color:#111;margin:24px}
     .enc{display:flex;align-items:center;gap:16px;border-bottom:3px solid #7E22CE;padding-bottom:10px;margin-bottom:6px}.enc img{height:58px;width:auto}
     .enc h1{font-size:18px;margin:0}.enc .muted{margin-top:2px}
@@ -227,11 +227,13 @@ async function imprimir(P, datos) {
     .firmas{display:flex;gap:40px;justify-content:space-around;margin-top:56px;break-inside:avoid}.firma{flex:1;max-width:280px;text-align:center;display:flex;flex-direction:column;gap:2px}
     .firma .linea{border-top:1.5px solid #111;margin-bottom:6px}.firma span{color:#444}.firma small{color:#666}
     tr{break-inside:avoid}@media print{button{display:none}body{margin:12mm}}</style></head><body>
-    <div class="enc">${logo ? `<img src="${esc(logo)}" alt="Pet's Table">` : ''}<div><h1>Expediente de prueba industrial · ${esc(P.folio)}</h1>
+    <div class="enc">${logo ? `<img src="${esc(logo)}" alt="Pet's Table">` : ''}<div><h1>Informe de prueba industrial · ${esc(P.folio)}</h1>
       <div class="muted">Pet's Table S.A. de C.V. · Calidad de proceso · Generado ${esc(fmtDateTime(new Date().toISOString()))}</div></div></div>
-    ${sec('Datos de la prueba')}<table>${fila('Folio / tipo', esc(`${P.folio} · ${P.tipo_nombre}`))}${fila('Nombre de la prueba', esc(P.cambio))}${fila('Objetivo', esc(P.objetivo_desc || P.objetivo_nombre || ''))}
+    ${sec('Datos de la prueba')}<table>${fila('Folio / tipo', esc(`${P.folio} · ${P.tipo_nombre}`))}${fila('Nombre de la prueba', esc(P.cambio))}${fila('Qué se busca evaluar', esc(P.objetivo_desc || P.objetivo_nombre || ''))}
       ${fila('Involucrado', esc([P.receta_nombre || P.producto_nombre, P.materia_prima_nombre, P.proveedor_nombre, P.equipo_nombre, P.empaque, P.proceso].filter(Boolean).join(' · ')))}
-      ${fila('Fecha de ejecución', esc(fechaEjecTxt(P)))}${fila('Prioridad', esc(P.prioridad === 'normal' ? '' : `${P.prioridad === 'alta' ? 'Alta' : 'Urgente'}${P.prioridad_just ? ` · ${P.prioridad_just}` : ''}`))}
+      ${fila('Cantidad aproximada', P.cantidad_evaluar != null ? esc(`${P.cantidad_evaluar} ${P.cantidad_unidad || ''}`) : '')}
+      ${fila('Recepción del material', P.fecha_recepcion ? esc(`${fmtDate(P.fecha_recepcion)}${P.fecha_recepcion_fin && P.fecha_recepcion_fin !== P.fecha_recepcion ? ` al ${fmtDate(P.fecha_recepcion_fin)}` : ''}`) : '')}
+      ${fila('Fecha de la prueba', esc(fechaEjecTxt(P)))}${fila('Responsable', esc(P.responsable_inicial_nombre || ''))}${fila('Prioridad', esc(P.prioridad === 'normal' ? '' : `${P.prioridad === 'alta' ? 'Alta' : 'Urgente'}${P.prioridad_just ? ` · ${P.prioridad_just}` : ''}`))}
       ${fila('Registró', esc(`${P.registrado_por_nombre} · ${fmtDateTime(P.created_at)}`))}${fila('Ejecución', ej > 1 ? `#${ej}` : '')}</table>
     ${B.length ? `${sec(P.ejecucion_form === 'fabricacion' ? 'Batches producidos' : 'Corridas')}<table class="t"><tr><th>Lote diario</th><th>Número</th><th>Fecha</th><th>¿Sin problemas?</th><th>Incidencias</th></tr>
       ${B.map((b) => `<tr><td>${esc(b.lote_codigo)}</td><td>#${b.numero}</td><td>${esc(fmtDateTime(b.fecha_hora))}</td><td>${b.resultado_op === 'no_conforme' ? '<span class="bad">No, hubo desviación</span>' : 'Sí'}</td><td>${esc(b.incidencias || '')}</td></tr>`).join('')}</table>` : ''}
@@ -246,9 +248,11 @@ async function imprimir(P, datos) {
       ${dicts.map((d) => `<tr><td><span class="${DICT[d.dictamen][1]}">${esc(DICT[d.dictamen][0])}</span></td><td>${esc(d.por?.nombre || '')}</td><td>${esc(fmtDateTime(d.created_at))}</td><td>${esc([d.motivo?.nombre, d.descripcion].filter(Boolean).join(' · '))}</td></tr>`).join('')}</table>` : ''}
     ${P.cerrada_at || P.estado === 'cancelada' ? `${sec(P.estado === 'cancelada' ? 'Cancelación' : 'Cierre')}<table>${P.cerrada_at ? `${fila('Cerró', esc(`${P.cerrada_por_nombre || ''} · ${fmtDateTime(P.cerrada_at)}`))}${fila('Resultado', esc(P.estado === 'cerrada_aprobada' ? 'Cerrada y aprobada' : 'Cerrada y rechazada'))}${fila('Disposición', esc(P.disposicion_cierre || ''))}`
       : `${fila('Canceló', esc(`${P.cancelado_por_nombre || ''} · ${fmtDateTime(P.cancelado_at)}`))}${fila('Motivo', esc(P.motivo_cancelacion || ''))}`}</table>` : ''}
+    ${K.N.length ? `${sec('Notas del seguimiento')}<table class="t"><tr><th>Fecha</th><th>Quién</th><th>Nota</th></tr>
+      ${K.N.map((s) => `<tr><td>${esc(fmtDateTime(s.created_at))}</td><td>${esc(s.usuario || '')}</td><td style="white-space:pre-wrap">${esc(s.texto)}</td></tr>`).join('')}</table>` : ''}
     ${K.ADJ.length ? `${sec('Evidencia adjunta')}<table class="t"><tr><th>Archivo</th><th>Parámetro / etapa</th><th>Subió</th><th>Fecha</th></tr>
-      ${K.ADJ.map((a) => `<tr><td>${esc(a.nombre)}</td><td>${esc(nomPar(a.plan_id) || (a.etapa === 'dictamen' ? 'Dictamen' : a.etapa || ''))}</td><td>${esc(a.subio?.nombre || '')}</td><td>${esc(fmtDateTime(a.created_at))}</td></tr>`).join('')}</table>` : ''}
-    ${ult || P.cerrada_at ? `<div class="firmas">${ult ? firma('Emitió el dictamen', ult.por?.nombre, ult.emitido_por, ult.created_at) : ''}${P.cerrada_at ? firma('Cerró la prueba', P.cerrada_por_nombre, P.cerrada_por, P.cerrada_at) : ''}</div>` : ''}
+      ${K.ADJ.map((a) => `<tr><td>${esc(a.nombre)}</td><td>${esc(nomPar(a.plan_id) || (a.etapa === 'dictamen' ? 'Dictamen' : a.etapa === 'registro' ? 'Ficha técnica' : a.etapa || ''))}</td><td>${esc(a.subio?.nombre || '')}</td><td>${esc(fmtDateTime(a.created_at))}</td></tr>`).join('')}</table>` : ''}
+    ${ult || P.cerrada_at ? `<div class="firmas">${ult ? firma('Emitió el dictamen', ult.por?.nombre, ult.emitido_por, ult.created_at) : ''}${P.cerrada_at && P.cerrada_por !== ult?.emitido_por ? firma('Cerró la prueba', P.cerrada_por_nombre, P.cerrada_por, P.cerrada_at) : ''}</div>` : ''}
     ${ult?.dictamen === 'aprobada' ? '<p class="muted" style="margin-top:18px">Un dictamen "Aprobada" de Alta Dirección autoriza implementar el cambio evaluado.</p>' : ''}
     </body></html>`;
   w.document.open(); w.document.write(html); w.document.close();
