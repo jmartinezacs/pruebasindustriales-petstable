@@ -159,6 +159,8 @@ export const diasRecepcionTxt = (p) => {
   const xs = (p?.fechas_recepcion?.length ? p.fechas_recepcion : [p?.fecha_recepcion]).filter(Boolean).map(fmtDate);
   return xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}` : xs[0] || '';
 };
+// Todo nombre de prueba empieza así
+const PREFIJO_NOMBRE = 'Prueba industrial';
 const paso = (n, titulo, sub, extra = '') => `<div class="fs-step full"><span class="fs-num">${n}</span><div><b>${esc(titulo)}</b><small>${esc(sub)}</small></div>${extra}</div>`;
 
 export async function openRegistro(p = null) {
@@ -191,6 +193,8 @@ export async function openRegistro(p = null) {
       ${quitar ? `<button type="button" class="icon-btn bad" data-mat="quitar" title="Quitar esta materia prima" aria-label="Quitar esta materia prima">${icon('x')}</button>` : '<span class="mat-hueco"></span>'}</div>`;
   // El nombre de la prueba se arma solo (materia prima · proveedor, o la receta, el empaque o el proceso); se puede cambiar
   let nombreTocado = !!p;
+  // Cambio de materia prima o proveedor: qué se cambia (define el nombre; al editar se deduce del nombre)
+  const queCambia = /cambio de proveedor/i.test(p?.cambio || '') ? 'proveedor' : 'materia_prima';
   return openModal({
     title: p ? `Editar registro ${p.folio}` : 'Nueva prueba industrial', size: 'lg', submitText: p ? 'Guardar cambios' : 'Registrar prueba',
     subtitle: p ? p.tipo_nombre : 'El folio, la fecha y la hora de registro se asignan al guardar. La fecha de la prueba la pone el responsable.',
@@ -198,12 +202,16 @@ export async function openRegistro(p = null) {
         ${paso(1, 'Qué se va a probar', 'Tipo, proveedor y receta')}
         <div class="field full"><label for="rg-tipo">Tipo de prueba <span class="req">*</span></label>
           <select id="rg-tipo" name="tipo" required ${p ? 'disabled' : ''}>${opciones(tiposAct, p?.tipo, { value: (t) => t.codigo })}</select><small class="hint" id="rg-desc"></small></div>
-        <div class="field" data-campo="proveedor"><label for="rg-prov">Proveedor</label><select id="rg-prov" name="proveedor_id">${conNuevo('proveedor_id', p?.proveedor_id)}</select></div>
+        <div class="field full hidden" id="rg-que-w"><span class="label">¿Qué se cambia? <span class="req">*</span></span>
+          <div class="rp-modo" role="radiogroup" aria-label="Qué se cambia">
+            <label><input type="radio" name="que_cambia" value="materia_prima" ${queCambia === 'materia_prima' ? 'checked' : ''}><span>La materia prima</span></label>
+            <label><input type="radio" name="que_cambia" value="proveedor" ${queCambia === 'proveedor' ? 'checked' : ''}><span>El proveedor</span></label></div></div>
+        <div class="field" data-campo="proveedor"><label for="rg-prov" id="rg-prov-l">Proveedor</label><select id="rg-prov" name="proveedor_id">${conNuevo('proveedor_id', p?.proveedor_id)}</select></div>
         <div class="field" data-campo="receta"><label for="rg-rec">Receta en la que se probará ${ayuda('La receta oficial nunca se modifica con la prueba.')}</label>
           <select id="rg-rec" name="receta_version_id">${conNuevo('receta_version_id', p?.receta_version_id)}</select></div>
         <div class="field" data-campo="empaque"><label for="rg-emp">Material de empaque</label><input id="rg-emp" name="empaque" maxlength="200" value="${esc(p?.empaque || '')}" placeholder="Ej. Film formato 4x2"></div>
         <div class="field" data-campo="proceso"><label for="rg-proc">Proceso que cambia</label><input id="rg-proc" name="proceso" maxlength="200" value="${esc(p?.proceso || '')}"></div>
-        <div class="field full"><label for="rg-cam">Nombre de la prueba <span class="req">*</span> ${ayuda('Se llena solo con lo que elija arriba; puede cambiarlo.')}</label>
+        <div class="field full"><label for="rg-cam">Nombre de la prueba <span class="req">*</span> ${ayuda("Siempre empieza con «Prueba industrial», el tipo y lo que se prueba; se llena solo y puede ajustarlo.")}</label>
           <input id="rg-cam" name="cambio" required minlength="3" maxlength="500" value="${esc(p?.cambio || '')}"></div>
 
         ${paso(2, 'Material para la prueba', 'Qué materia prima, cuánto llega y cuándo')}
@@ -237,20 +245,22 @@ export async function openRegistro(p = null) {
         const t = c.tipos.find((x) => x.codigo === tipoSel()); const campos = t?.campos_registro || [];
         const sel = (n, xs, lbl = (x) => x.nombre) => { const v = form.elements[n]?.value; const x = v && v !== NUEVO ? xs.find((y) => y.id === v) : null; return x ? lbl(x) : ''; };
         const receta = campos.includes('receta') ? sel('receta_version_id', c.versiones, (v) => v.receta?.nombre || '') : '';
-        const mp = campos.includes('materia_prima') ? [...form.querySelectorAll('.mat-mp')].map((s) => c.materias.find((m) => m.id === s.value)?.nombre).filter(Boolean).join(', ') : '';
+        // Solo la materia prima que cambia (la primera de la lista), no todas
+        const mpSel = campos.includes('materia_prima') ? form.querySelector('.mat-mp')?.value : '';
+        const mp = c.materias.find((m) => m.id === mpSel)?.nombre || '';
         const prov = campos.includes('proveedor') ? sel('proveedor_id', c.proveedores) : '';
         const emp = campos.includes('empaque') ? form.elements.empaque.value.trim() : '';
         const proc = campos.includes('proceso') ? form.elements.proceso.value.trim() : '';
-        // «Tipo - lo elegido», p. ej. «Cambio de formulación - Meat Festival» o «Materia prima - Pulmón de res - Pecuarios del Norte»
-        const [pref, partes] = {
-          producto_nuevo: ['', []],
-          cambio_formulacion: ['Cambio de formulación', [receta]],
-          cambio_proveedor: ['Materia prima', [mp, prov]],
-          material_empaque: ['Empaque', [emp, prov]],
-          cambio_proceso: ['Cambio de proceso', [proc, receta]],
-        }[t?.codigo] || [t?.nombre || '', [mp, prov, emp, proc, receta]];
-        const xs = partes.filter(Boolean);
-        form.elements.cambio.value = xs.length ? [pref, ...xs].join(' - ') : '';
+        const que = form.querySelector('input[name=que_cambia]:checked')?.value || 'materia_prima';
+        // «Prueba industrial - tipo - lo que se prueba», p. ej. «Prueba industrial - Cambio de proveedor - Pecuarios del Norte»
+        const [tipo, objeto] = {
+          producto_nuevo: ['Nuevo producto', ''],
+          cambio_formulacion: ['Cambio de formulación', receta],
+          cambio_proveedor: que === 'proveedor' ? ['Cambio de proveedor', prov] : ['Cambio de materia prima', mp],
+          material_empaque: ['Material de empaque', emp],
+          cambio_proceso: ['Cambio de proceso', proc],
+        }[t?.codigo] || [t?.nombre || '', ''];
+        form.elements.cambio.value = [PREFIJO_NOMBRE, tipo, objeto].filter(Boolean).join(' - ');
       };
       // Días de recepción: uno o varios días sueltos
       form.addEventListener('click', (e) => {
@@ -288,10 +298,16 @@ export async function openRegistro(p = null) {
         // La materia prima es obligatoria cuando la prueba es de materia prima o proveedor; en los demás tipos, opcional
         form.querySelector('#rg-mp-req').classList.toggle('hidden', t?.codigo !== 'cambio_proveedor');
         form.elements.receta_version_id.required = t?.codigo === 'cambio_formulacion';
-        form.elements.cambio.placeholder = t?.codigo === 'producto_nuevo' ? 'Nombre de la receta nueva' : 'Se llena solo';
+        form.elements.cambio.placeholder = t?.codigo === 'producto_nuevo' ? 'Prueba industrial - Nuevo producto - nombre de la receta' : 'Se llena solo';
+        const esMp = t?.codigo === 'cambio_proveedor';
+        form.querySelector('#rg-que-w').classList.toggle('hidden', !esMp);
+        const nuevoProv = esMp && form.querySelector('input[name=que_cambia]:checked')?.value === 'proveedor';
+        form.querySelector('#rg-prov-l').innerHTML = nuevoProv ? 'Proveedor nuevo <span class="req">*</span>' : 'Proveedor';
+        form.elements.proveedor_id.required = nuevoProv;
         nombreAuto();
       };
       form.elements.tipo.addEventListener('change', sync); sync();
+      form.querySelectorAll('input[name=que_cambia]').forEach((r) => r.addEventListener('change', sync));
       ['proveedor_id', 'receta_version_id', 'empaque', 'proceso'].forEach((n) => form.elements[n]?.addEventListener(n === 'empaque' || n === 'proceso' ? 'input' : 'change', nombreAuto));
       // "Agregar … nuevo" desde el menú (la materia prima se maneja por renglón, arriba)
       Object.keys(ALTA).filter((campo) => campo !== 'materia_prima_id').forEach((campo) => {
@@ -339,7 +355,7 @@ export async function openRegistro(p = null) {
       const cant = conMp ? (mats[0]?.cantidad ?? null) : numOrNull(v.cantidad_evaluar);
       const dias = [...new Set([...form.querySelectorAll('.rec-dia input')].map((i) => i.value).filter(Boolean))].sort();
       const payload = {
-        cambio: v.cambio.trim(), objetivo_desc: v.objetivo_desc.trim(),
+        cambio: /^prueba industrial/i.test(v.cambio.trim()) ? v.cambio.trim() : `${PREFIJO_NOMBRE} - ${v.cambio.trim()}`, objetivo_desc: v.objetivo_desc.trim(),
         receta_version_id: campo('receta', v.receta_version_id), materia_prima_id: mats[0]?.materia_prima_id || null,
         proveedor_id: campo('proveedor', v.proveedor_id), empaque: campo('empaque', v.empaque), proceso: campo('proceso', v.proceso),
         cantidad_evaluar: cant, cantidad_unidad_id: cant == null ? null : conMp ? mats[0].unidad_id : nullIfEmpty(v.cantidad_unidad_id),

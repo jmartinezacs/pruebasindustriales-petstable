@@ -456,3 +456,7 @@ Migración `20261021002200_prubind_v53_pendientes_hechos.sql`.
 ## v6.3 · Varias materias primas por prueba (01/12/2026)
 - En «Material para la prueba» se agregan una o varias materias primas, cada una con su cantidad y unidad («Agregar otra materia prima»). Se guardan en `prueba_materiales_prubind`; la primera queda también en la prueba (lista, filtros y avisos). Se muestran en la ficha de Registro y en el informe.
 - En los tipos sin materia prima (Material de empaque) sigue la cantidad sola.
+
+## v6.3.1 · Nombre de la prueba (01/12/2026)
+- Todo nombre empieza con «Prueba industrial», luego el tipo y lo que se prueba: «Prueba industrial - Cambio de materia prima - Pulmón de res», «Prueba industrial - Cambio de proveedor - Pecuarios del Norte», «Prueba industrial - Cambio de formulación - Meat Festival», «Prueba industrial - Material de empaque - …», «Prueba industrial - Cambio de proceso - …», «Prueba industrial - Nuevo producto - …». Si se borra el prefijo, se agrega al guardar.
+- En «Cambio de materia prima o proveedor» (nuevo nombre del tipo) se elige qué se cambia: la materia prima (el nombre usa la primera de la lista) o el proveedor (el nombre usa el proveedor nuevo, que se vuelve obligatorio). Migración `20261201003600_prubind_v631_tipo_cambio_mp_proveedor.sql`.
