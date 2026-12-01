@@ -16,17 +16,18 @@ import { consolidarResultados, listaEval, enlazarEval, guardarEvaluacion } from 
 const DICT = { aprobada: ['Aprobada · implementación autorizada', 'ok'], rechazada: ['Rechazada', 'bad'], requiere_repeticion: ['Requiere repetición', 'warn'], pendiente_resultados: ['Pendiente de resultados', 'warn'] };
 
 async function consolidado(P) {
-  const [batches, lotes, controles, dict, notas, adj, RES] = await Promise.all([
+  const [batches, lotes, controles, dict, notas, mats, adj, RES] = await Promise.all([
     sb.from('v_batches_prubind').select('*').eq('prueba_id', P.id).order('ejecucion').order('numero'),
     sb.from('lotes_diarios_prubind').select('*').eq('prueba_id', P.id).order('fecha'),
     sb.from('ejecucion_controles_prubind').select('*').eq('prueba_id', P.id).order('created_at'),
     sb.from('dictamenes_prubind').select('*, por:usuarios_prubind!dictamenes_prubind_emitido_por_fkey(nombre), motivo:motivos_prubind(nombre)').eq('prueba_id', P.id).order('created_at'),
     sb.from('v_seguimiento_prubind').select('id, tipo, texto, created_at, usuario').eq('prueba_id', P.id).eq('tipo', 'nota').order('created_at'),
+    sb.from('prueba_materiales_prubind').select('cantidad, mp:materias_primas_prubind(nombre), un:unidades_prubind(simbolo)').eq('prueba_id', P.id).order('created_at'),
     sb.from('adjuntos_prubind').select('id, nombre, ruta, etapa, plan_id, batch_id, created_at, tipo:tipos_evidencia_prubind(nombre), subio:usuarios_prubind!adjuntos_prubind_subido_por_fkey(nombre)').eq('prueba_id', P.id).order('created_at'),
     consolidarResultados(P),
   ]);
-  [batches, lotes, controles, dict, notas, adj].forEach((r) => { if (r.error) throw r.error; });
-  return { B: batches.data, L: lotes.data, C: controles.data, D: dict.data, N: notas.data, ADJ: adj.data, RES };
+  [batches, lotes, controles, dict, notas, mats, adj].forEach((r) => { if (r.error) throw r.error; });
+  return { B: batches.data, L: lotes.data, C: controles.data, D: dict.data, N: notas.data, M: mats.data, ADJ: adj.data, RES };
 }
 
 function resumenHTML(P, K, ej) {
@@ -231,7 +232,7 @@ async function imprimir(P, datos) {
       <div class="muted">Pet's Table S.A. de C.V. · Calidad de proceso · Generado ${esc(fmtDateTime(new Date().toISOString()))}</div></div></div>
     ${sec('Datos de la prueba')}<table>${fila('Folio / tipo', esc(`${P.folio} · ${P.tipo_nombre}`))}${fila('Nombre de la prueba', esc(P.cambio))}${fila('Qué se busca evaluar', esc(P.objetivo_desc || P.objetivo_nombre || ''))}
       ${fila('Involucrado', esc([P.receta_nombre || P.producto_nombre, P.materia_prima_nombre, P.proveedor_nombre, P.equipo_nombre, P.empaque, P.proceso].filter(Boolean).join(' · ')))}
-      ${fila('Cantidad aproximada', P.cantidad_evaluar != null ? esc(`${P.cantidad_evaluar} ${P.cantidad_unidad || ''}`) : '')}
+      ${K.M.length ? fila(K.M.length > 1 ? 'Materias primas' : 'Materia prima', K.M.map((x) => esc(`${x.mp?.nombre || ''}${x.cantidad != null ? ` · ${x.cantidad} ${x.un?.simbolo || ''}` : ''}`)).join('<br>')) : fila('Cantidad aproximada', P.cantidad_evaluar != null ? esc(`${P.cantidad_evaluar} ${P.cantidad_unidad || ''}`) : '')}
       ${fila('Recepción del material', esc((P.fechas_recepcion?.length ? P.fechas_recepcion : [P.fecha_recepcion]).filter(Boolean).map(fmtDate).join(' y ')))}
       ${fila('Fecha de la prueba', esc(fechaEjecTxt(P)))}${fila('Responsable', esc(P.responsable_inicial_nombre || ''))}${fila('Prioridad', esc(P.prioridad === 'normal' ? '' : `${P.prioridad === 'alta' ? 'Alta' : 'Urgente'}${P.prioridad_just ? ` · ${P.prioridad_just}` : ''}`))}
       ${fila('Registró', esc(`${P.registrado_por_nombre} · ${fmtDateTime(P.created_at)}`))}${fila('Ejecución', ej > 1 ? `#${ej}` : '')}</table>

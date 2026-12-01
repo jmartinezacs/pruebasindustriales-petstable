@@ -177,6 +177,18 @@ export async function openRegistro(p = null) {
   const conNuevo = (campo, sel) => `${optsDe[campo](sel)}<option value="${NUEVO}">${ALTA[campo].opcion}</option>`;
   const kg = c.unidades.find((u) => u.simbolo === 'kg')?.id;
   const puedeFecha = !!p && puedeEn(p, 'responsable');
+  // Materias primas de la prueba (una o varias, cada una con su cantidad)
+  let materiales = [];
+  if (p) {
+    const { data } = await sb.from('prueba_materiales_prubind').select('materia_prima_id, cantidad, unidad_id').eq('prueba_id', p.id).order('created_at');
+    materiales = data?.length ? data : p.materia_prima_id ? [{ materia_prima_id: p.materia_prima_id, cantidad: p.cantidad_evaluar, unidad_id: p.cantidad_unidad_id }] : [];
+  }
+  const unidadesAct = c.unidades.filter((u) => u.activo !== false);
+  const filaMat = (x = {}, quitar = false) => `<div class="mat-fila">
+      <select class="mat-mp" aria-label="Materia prima">${conNuevo('materia_prima_id', x.materia_prima_id || null)}</select>
+      <input class="mat-cant" type="number" min="0" step="any" inputmode="decimal" value="${esc(x.cantidad ?? '')}" placeholder="Cantidad" aria-label="Cantidad aproximada">
+      <select class="mat-un" data-native aria-label="Unidad">${opciones(unidadesAct, x.unidad_id || kg, { label: (u) => u.simbolo, vacio: null })}</select>
+      ${quitar ? `<button type="button" class="icon-btn bad" data-mat="quitar" title="Quitar esta materia prima" aria-label="Quitar esta materia prima">${icon('x')}</button>` : '<span class="mat-hueco"></span>'}</div>`;
   // El nombre de la prueba se arma solo (materia prima · proveedor, o la receta, el empaque o el proceso); se puede cambiar
   let nombreTocado = !!p;
   return openModal({
@@ -195,8 +207,10 @@ export async function openRegistro(p = null) {
           <input id="rg-cam" name="cambio" required minlength="3" maxlength="500" value="${esc(p?.cambio || '')}"></div>
 
         ${paso(2, 'Material para la prueba', 'Qué materia prima, cuánto llega y cuándo')}
-        <div class="field" data-campo="materia_prima"><label for="rg-mp">Materia prima <span class="req" id="rg-mp-req">*</span></label><select id="rg-mp" name="materia_prima_id">${conNuevo('materia_prima_id', p?.materia_prima_id)}</select></div>
-        <div class="field"><label for="rg-cant">Cantidad aproximada</label>
+        <div class="field full" data-campo="materia_prima"><span class="label">Materias primas y cantidad aproximada <span class="req" id="rg-mp-req">*</span></span>
+          <div class="mat-filas" id="rg-mats">${(materiales.length ? materiales : [{}]).map((x, i) => filaMat(x, i > 0)).join('')}</div>
+          <button type="button" class="link-btn" data-mat="mas">${icon('plus')} Agregar otra materia prima</button></div>
+        <div class="field" data-sin="materia_prima"><label for="rg-cant">Cantidad aproximada</label>
           <div class="qty-in"><input id="rg-cant" name="cantidad_evaluar" type="number" min="0" step="any" inputmode="decimal" value="${esc(p?.cantidad_evaluar ?? '')}" placeholder="Ej. 100">
           <select name="cantidad_unidad_id" data-native aria-label="Unidad">${opciones(c.unidades.filter((u) => u.activo !== false), p?.cantidad_unidad_id || kg, { label: (u) => u.simbolo, vacio: null })}</select></div></div>
         <div class="field"><span class="label">Día de recepción ${ayuda('Si el material llega en partes, agregue cada día (p. ej. lunes 12 y jueves 17). Déjelo vacío si aún no se sabe.')}</span>
@@ -223,7 +237,7 @@ export async function openRegistro(p = null) {
         const t = c.tipos.find((x) => x.codigo === tipoSel()); const campos = t?.campos_registro || [];
         const sel = (n, xs, lbl = (x) => x.nombre) => { const v = form.elements[n]?.value; const x = v && v !== NUEVO ? xs.find((y) => y.id === v) : null; return x ? lbl(x) : ''; };
         const receta = campos.includes('receta') ? sel('receta_version_id', c.versiones, (v) => v.receta?.nombre || '') : '';
-        const mp = campos.includes('materia_prima') ? sel('materia_prima_id', c.materias) : '';
+        const mp = campos.includes('materia_prima') ? [...form.querySelectorAll('.mat-mp')].map((s) => c.materias.find((m) => m.id === s.value)?.nombre).filter(Boolean).join(', ') : '';
         const prov = campos.includes('proveedor') ? sel('proveedor_id', c.proveedores) : '';
         const emp = campos.includes('empaque') ? form.elements.empaque.value.trim() : '';
         const proc = campos.includes('proceso') ? form.elements.proceso.value.trim() : '';
@@ -243,6 +257,26 @@ export async function openRegistro(p = null) {
         if (e.target.closest('[data-rec="mas"]')) { form.querySelector('#rg-rec-dias').insertAdjacentHTML('beforeend', diaRecepcion('', true)); refreshIcons(); form.querySelector('#rg-rec-dias .rec-dia:last-child input')?.focus(); }
         const q = e.target.closest('[data-rec="quitar"]');
         if (q) q.closest('.rec-dia').remove();
+        // Materias primas: agregar o quitar renglones
+        if (e.target.closest('[data-mat="mas"]')) { form.querySelector('#rg-mats').insertAdjacentHTML('beforeend', filaMat({}, true)); refreshIcons(); form.querySelector('#rg-mats .mat-fila:last-child .mat-mp')?.focus(); }
+        const qm = e.target.closest('[data-mat="quitar"]');
+        if (qm) { qm.closest('.mat-fila').remove(); nombreAuto(); }
+      });
+      // "Agregar materia prima nueva…" en cualquiera de los renglones
+      form.addEventListener('focusin', (e) => { if (e.target.matches('.mat-mp') && e.target.value !== NUEVO) e.target.dataset.previo = e.target.value; });
+      form.addEventListener('change', async (e) => {
+        const s = e.target.closest('.mat-mp');
+        if (!s) return;
+        if (s.value !== NUEVO) { s.dataset.previo = s.value; nombreAuto(); return; }
+        const A = ALTA.materia_prima_id;
+        const r = await confirmDialog({ title: A.opcion.replace('…', ''), message: 'Queda guardado en el catálogo para usarlo en otras pruebas.', confirmText: 'Agregar', input: { label: A.campo, required: true, maxlength: 150 } });
+        if (!r) { s.value = s.dataset.previo || ''; return; }
+        try {
+          const { data: id } = must(await sb.rpc('prubind_alta_rapida', { p_tipo: A.tipo, p_nombre: r.value }));
+          invalidateCat(A.cat); c[A.cat] = await getCat(A.cat, { force: true });
+          form.querySelectorAll('.mat-mp').forEach((x) => { const v = x === s ? id : x.value; x.innerHTML = conNuevo('materia_prima_id', v); x.value = v; });
+          s.dataset.previo = id; nombreAuto(); toast(A.listo, 'success');
+        } catch (err) { toast(errMsg(err), 'error'); s.value = s.dataset.previo || ''; }
       });
       form.elements.cambio.addEventListener('input', () => { nombreTocado = form.elements.cambio.value.trim() !== ''; });
       const sync = () => {
@@ -250,18 +284,17 @@ export async function openRegistro(p = null) {
         const campos = t?.campos_registro || [];
         form.querySelector('#rg-desc').textContent = t?.descripcion || '';
         form.querySelectorAll('[data-campo]').forEach((w) => w.classList.toggle('hidden', !campos.includes(w.dataset.campo)));
+        form.querySelectorAll('[data-sin]').forEach((w) => w.classList.toggle('hidden', campos.includes(w.dataset.sin)));
         // La materia prima es obligatoria cuando la prueba es de materia prima o proveedor; en los demás tipos, opcional
-        const mpObl = t?.codigo === 'cambio_proveedor';
-        form.elements.materia_prima_id.required = mpObl && campos.includes('materia_prima');
-        form.querySelector('#rg-mp-req').classList.toggle('hidden', !mpObl);
+        form.querySelector('#rg-mp-req').classList.toggle('hidden', t?.codigo !== 'cambio_proveedor');
         form.elements.receta_version_id.required = t?.codigo === 'cambio_formulacion';
         form.elements.cambio.placeholder = t?.codigo === 'producto_nuevo' ? 'Nombre de la receta nueva' : 'Se llena solo';
         nombreAuto();
       };
       form.elements.tipo.addEventListener('change', sync); sync();
-      ['materia_prima_id', 'proveedor_id', 'receta_version_id', 'empaque', 'proceso'].forEach((n) => form.elements[n]?.addEventListener(n === 'empaque' || n === 'proceso' ? 'input' : 'change', nombreAuto));
-      // "Agregar … nuevo" desde el menú
-      Object.keys(ALTA).forEach((campo) => {
+      ['proveedor_id', 'receta_version_id', 'empaque', 'proceso'].forEach((n) => form.elements[n]?.addEventListener(n === 'empaque' || n === 'proceso' ? 'input' : 'change', nombreAuto));
+      // "Agregar … nuevo" desde el menú (la materia prima se maneja por renglón, arriba)
+      Object.keys(ALTA).filter((campo) => campo !== 'materia_prima_id').forEach((campo) => {
         const sel = form.elements[campo]; let previo = sel.value;
         sel.addEventListener('focus', () => { if (sel.value !== NUEVO) previo = sel.value; });
         sel.addEventListener('change', async () => {
@@ -290,21 +323,43 @@ export async function openRegistro(p = null) {
       const v = formValues(form);
       const t = c.tipos.find((x) => x.codigo === (p?.tipo || v.tipo));
       const campo = (k, val) => ((t?.campos_registro || []).includes(k) && val !== NUEVO ? nullIfEmpty(val) : null);
-      const cant = numOrNull(v.cantidad_evaluar);
+      // Materias primas: un renglón por cada una (sin repetir); la primera queda también en la prueba
+      const conMp = (t?.campos_registro || []).includes('materia_prima');
+      const mats = [];
+      if (conMp) {
+        for (const row of form.querySelectorAll('.mat-fila')) {
+          const mp = row.querySelector('.mat-mp').value; const q = numOrNull(row.querySelector('.mat-cant').value);
+          if (!mp || mp === NUEVO) { if (q != null) { row.querySelector('.mat-mp').focus(); throw new Error('Elija la materia prima de cada cantidad.'); } continue; }
+          if (mats.some((x) => x.materia_prima_id === mp)) { row.querySelector('.mat-mp').focus(); throw new Error('Hay una materia prima repetida.'); }
+          if (q != null && q <= 0) { row.querySelector('.mat-cant').focus(); throw new Error('La cantidad debe ser mayor que cero.'); }
+          mats.push({ materia_prima_id: mp, cantidad: q, unidad_id: q == null ? null : row.querySelector('.mat-un').value || null });
+        }
+        if (t?.codigo === 'cambio_proveedor' && !mats.length) { form.querySelector('.mat-mp')?.focus(); throw new Error('Elija al menos una materia prima.'); }
+      }
+      const cant = conMp ? (mats[0]?.cantidad ?? null) : numOrNull(v.cantidad_evaluar);
       const dias = [...new Set([...form.querySelectorAll('.rec-dia input')].map((i) => i.value).filter(Boolean))].sort();
       const payload = {
         cambio: v.cambio.trim(), objetivo_desc: v.objetivo_desc.trim(),
-        receta_version_id: campo('receta', v.receta_version_id), materia_prima_id: campo('materia_prima', v.materia_prima_id),
+        receta_version_id: campo('receta', v.receta_version_id), materia_prima_id: mats[0]?.materia_prima_id || null,
         proveedor_id: campo('proveedor', v.proveedor_id), empaque: campo('empaque', v.empaque), proceso: campo('proceso', v.proceso),
-        cantidad_evaluar: cant, cantidad_unidad_id: cant == null ? null : nullIfEmpty(v.cantidad_unidad_id),
+        cantidad_evaluar: cant, cantidad_unidad_id: cant == null ? null : conMp ? mats[0].unidad_id : nullIfEmpty(v.cantidad_unidad_id),
         fechas_recepcion: dias.length ? dias : null, fecha_recepcion: dias[0] || null, fecha_recepcion_fin: null,
         responsable_inicial_id: nullIfEmpty(v.responsable_inicial_id),
         ...(puedeFecha ? { fecha_planeada: nullIfEmpty(v.fecha_planeada), fecha_fin: nullIfEmpty(v.fecha_fin) } : {}),
       };
-      if (p) { mustRow(await sb.from('pruebas_prubind').update(payload).eq('id', p.id).select('id')); toast('Registro actualizado.', 'success'); return true; }
+      const guardarMats = async (pid) => {
+        must(await sb.from('prueba_materiales_prubind').delete().eq('prueba_id', pid));
+        if (mats.length) must(await sb.from('prueba_materiales_prubind').insert(mats.map((x) => ({ ...x, prueba_id: pid }))));
+      };
+      if (p) {
+        mustRow(await sb.from('pruebas_prubind').update(payload).eq('id', p.id).select('id'));
+        if (conMp) await guardarMats(p.id);
+        toast('Registro actualizado.', 'success'); return true;
+      }
       const { data } = must(await sb.from('pruebas_prubind').insert({ ...payload, tipo: v.tipo, registrado_por: state.profile.id }).select('id, folio').single());
       avisar('nueva_prueba', data.id);
       const avisos = [];
+      if (mats.length) { try { await guardarMats(data.id); } catch (err) { avisos.push(`las materias primas no se guardaron (${errMsg(err)})`); } }
       const fichas = [...(f.ficha?.files || [])];
       if (fichas.length) {
         try { await subirArchivos(data, fichas, { etapa: 'registro', descripcion: 'Ficha técnica' }); } catch (err) { avisos.push(`la ficha técnica no se subió (${errMsg(err)})`); }
@@ -541,7 +596,11 @@ async function onClick(e) {
 async function tabRegistro(pane) {
   const editable = ['registrada', 'en_preparacion', 'preparada'].includes(P.estado) && puedeEn(P, 'preparar');
   // Puesto de quien registró (para la tarjeta de la persona)
-  let puesto = '', resp = null, fichas = [];
+  let puesto = '', resp = null, fichas = [], mats = [];
+  try {
+    const { data } = await sb.from('prueba_materiales_prubind').select('cantidad, mp:materias_primas_prubind(nombre), un:unidades_prubind(simbolo)').eq('prueba_id', P.id).order('created_at');
+    mats = data || [];
+  } catch { /* sin materiales */ }
   try {
     const { data } = await sb.from('adjuntos_prubind').select('id, nombre, ruta').eq('prueba_id', P.id).eq('etapa', 'registro').order('created_at');
     fichas = data || [];
@@ -566,8 +625,9 @@ async function tabRegistro(pane) {
         <h3 class="rg-nombre">${esc(P.cambio)}</h3>
         <p class="rg-obj">${icon('target')}<span><small>Qué se busca evaluar</small>${esc(P.objetivo_desc || P.objetivo_nombre || 'Sin objetivo')}</span></p>
         <div class="rg-datos">
-          ${(P.campos_registro || []).filter((k) => VAL[k]).map((k) => dato(ICO[k] || 'circle', k === 'receta' ? 'Receta en la que se prueba' : CAMPOS_REGISTRO[k], esc(VAL[k]))).join('')}
-          ${P.cantidad_evaluar != null ? dato('scale', 'Cantidad aproximada', esc(fmtQty(P.cantidad_evaluar, P.cantidad_unidad || ''))) : ''}
+          ${(P.campos_registro || []).filter((k) => VAL[k] && !(k === 'materia_prima' && mats.length)).map((k) => dato(ICO[k] || 'circle', k === 'receta' ? 'Receta en la que se prueba' : CAMPOS_REGISTRO[k], esc(VAL[k]))).join('')}
+          ${mats.length ? dato('wheat', mats.length > 1 ? 'Materias primas y cantidad' : 'Materia prima y cantidad', mats.map((x) => `<span class="rd-mat">${esc(x.mp?.nombre || '—')}${x.cantidad != null ? ` · ${esc(fmtQty(x.cantidad, x.un?.simbolo || ''))}` : ''}</span>`).join(''))
+            : P.cantidad_evaluar != null ? dato('scale', 'Cantidad aproximada', esc(fmtQty(P.cantidad_evaluar, P.cantidad_unidad || ''))) : ''}
           ${dato('truck', 'Recepción del material', diasRecepcionTxt(P) ? `<span class="rd-fecha">${esc(diasRecepcionTxt(P))}</span>` : '<span class="cell-sub">Sin fecha</span>')}
           ${dato('calendar', 'Fecha de la prueba', P.fecha_planeada ? `<span class="rd-fecha">${fecha}</span>` : '<span class="cell-sub">La pone el responsable al iniciar</span>')}
           ${dato('user-check', 'Responsable', `<span class="rd-resp">${avatarHTML(resp?.nombre || P.responsable_inicial_nombre || P.registrado_por_nombre, resp?.foto_url, 'xs')} ${esc(resp?.nombre || P.responsable_inicial_nombre || P.registrado_por_nombre)}</span>`)}

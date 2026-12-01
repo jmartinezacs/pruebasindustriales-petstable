@@ -1622,3 +1622,11 @@ html.pt-navidad {
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ce-opt.ok input:checked + span { color: #86EFAC; } :root:not([data-theme="light"]) .ce-opt.bad input:checked + span { color: #FCA5A5; } :root:not([data-theme="light"]) .ce-opt.warn input:checked + span { color: #FCD34D; } }
 .cap-eval .ce-obs { flex: 1 1 100%; width: 100%; min-height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--input-line, var(--line)); background: var(--input, var(--card)); color: var(--text); font: inherit; font-size: 13px; }
 .cap-eval .ce-obs:focus { outline: none; border-color: var(--turq); box-shadow: 0 0 0 3px rgba(27, 199, 199, .18); }
+
+/* ===================== v6.3 · Varias materias primas ===================== */
+.mat-filas { display: grid; gap: 8px; }
+.mat-fila { display: grid; grid-template-columns: minmax(0, 1fr) 120px 86px 38px; gap: 8px; align-items: center; }
+.mat-fila .mat-cant { min-width: 0; }
+.mat-filas + .link-btn { margin-top: 6px; }
+.rd-mat { display: block; }
+@media (max-width: 560px) { .mat-fila { grid-template-columns: minmax(0, 1fr) 86px 38px; } .mat-fila .mat-mp { grid-column: 1 / -1; } .mat-fila .mat-hueco { display: none; } }

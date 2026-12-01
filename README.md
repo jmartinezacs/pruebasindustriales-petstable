@@ -452,3 +452,7 @@ Migración `20261021002200_prubind_v53_pendientes_hechos.sql`.
 
 ## v6.2.1 · Materia prima en «Material para la prueba» (01/12/2026)
 - El campo «Materia prima» pasa al bloque «Material para la prueba», junto a la cantidad y los días de recepción, y se habilita también en Nuevo producto, Cambio en la formulación y Cambio en el proceso (obligatorio solo en «Materia prima o proveedor»). Migración `20261201003500_prubind_v621_materia_prima_en_material.sql`.
+
+## v6.3 · Varias materias primas por prueba (01/12/2026)
+- En «Material para la prueba» se agregan una o varias materias primas, cada una con su cantidad y unidad («Agregar otra materia prima»). Se guardan en `prueba_materiales_prubind`; la primera queda también en la prueba (lista, filtros y avisos). Se muestran en la ficha de Registro y en el informe.
+- En los tipos sin materia prima (Material de empaque) sigue la cantidad sola.
