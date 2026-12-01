@@ -449,3 +449,6 @@ Migración `20261021002200_prubind_v53_pendientes_hechos.sql`.
 - En «Registrar datos», quien evalúa el área (p. ej. la Jefa de Calidad) marca junto a cada valor **Cumple / No cumple / No se pudo determinar** con su observación, o lo deja **Sin evaluar** y lo marca después al volver a abrir el formulario o en la pestaña Evaluación.
 - Los parámetros se pueden evaluar desde que la prueba inicia (antes solo al terminar). El veredicto del área sigue siendo al terminar.
 - Migración `20261201003400_prubind_v62_evaluar_al_registrar.sql`.
+
+## v6.2.1 · Materia prima en «Material para la prueba» (01/12/2026)
+- El campo «Materia prima» pasa al bloque «Material para la prueba», junto a la cantidad y los días de recepción, y se habilita también en Nuevo producto, Cambio en la formulación y Cambio en el proceso (obligatorio solo en «Materia prima o proveedor»). Migración `20261201003500_prubind_v621_materia_prima_en_material.sql`.

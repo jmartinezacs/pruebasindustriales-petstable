@@ -183,10 +183,9 @@ export async function openRegistro(p = null) {
     title: p ? `Editar registro ${p.folio}` : 'Nueva prueba industrial', size: 'lg', submitText: p ? 'Guardar cambios' : 'Registrar prueba',
     subtitle: p ? p.tipo_nombre : 'El folio, la fecha y la hora de registro se asignan al guardar. La fecha de la prueba la pone el responsable.',
     body: `<div class="form-grid">
-        ${paso(1, 'Qué se va a probar', 'Material, proveedor y receta')}
+        ${paso(1, 'Qué se va a probar', 'Tipo, proveedor y receta')}
         <div class="field full"><label for="rg-tipo">Tipo de prueba <span class="req">*</span></label>
           <select id="rg-tipo" name="tipo" required ${p ? 'disabled' : ''}>${opciones(tiposAct, p?.tipo, { value: (t) => t.codigo })}</select><small class="hint" id="rg-desc"></small></div>
-        <div class="field" data-campo="materia_prima"><label for="rg-mp">Materia prima <span class="req">*</span></label><select id="rg-mp" name="materia_prima_id">${conNuevo('materia_prima_id', p?.materia_prima_id)}</select></div>
         <div class="field" data-campo="proveedor"><label for="rg-prov">Proveedor</label><select id="rg-prov" name="proveedor_id">${conNuevo('proveedor_id', p?.proveedor_id)}</select></div>
         <div class="field" data-campo="receta"><label for="rg-rec">Receta en la que se probará ${ayuda('La receta oficial nunca se modifica con la prueba.')}</label>
           <select id="rg-rec" name="receta_version_id">${conNuevo('receta_version_id', p?.receta_version_id)}</select></div>
@@ -195,7 +194,8 @@ export async function openRegistro(p = null) {
         <div class="field full"><label for="rg-cam">Nombre de la prueba <span class="req">*</span> ${ayuda('Se llena solo con lo que elija arriba; puede cambiarlo.')}</label>
           <input id="rg-cam" name="cambio" required minlength="3" maxlength="500" value="${esc(p?.cambio || '')}"></div>
 
-        ${paso(2, 'Material para la prueba', 'Cuánto llega y cuándo')}
+        ${paso(2, 'Material para la prueba', 'Qué materia prima, cuánto llega y cuándo')}
+        <div class="field" data-campo="materia_prima"><label for="rg-mp">Materia prima <span class="req" id="rg-mp-req">*</span></label><select id="rg-mp" name="materia_prima_id">${conNuevo('materia_prima_id', p?.materia_prima_id)}</select></div>
         <div class="field"><label for="rg-cant">Cantidad aproximada</label>
           <div class="qty-in"><input id="rg-cant" name="cantidad_evaluar" type="number" min="0" step="any" inputmode="decimal" value="${esc(p?.cantidad_evaluar ?? '')}" placeholder="Ej. 100">
           <select name="cantidad_unidad_id" data-native aria-label="Unidad">${opciones(c.unidades.filter((u) => u.activo !== false), p?.cantidad_unidad_id || kg, { label: (u) => u.simbolo, vacio: null })}</select></div></div>
@@ -229,6 +229,7 @@ export async function openRegistro(p = null) {
         const proc = campos.includes('proceso') ? form.elements.proceso.value.trim() : '';
         // «Tipo - lo elegido», p. ej. «Cambio de formulación - Meat Festival» o «Materia prima - Pulmón de res - Pecuarios del Norte»
         const [pref, partes] = {
+          producto_nuevo: ['', []],
           cambio_formulacion: ['Cambio de formulación', [receta]],
           cambio_proveedor: ['Materia prima', [mp, prov]],
           material_empaque: ['Empaque', [emp, prov]],
@@ -249,7 +250,10 @@ export async function openRegistro(p = null) {
         const campos = t?.campos_registro || [];
         form.querySelector('#rg-desc').textContent = t?.descripcion || '';
         form.querySelectorAll('[data-campo]').forEach((w) => w.classList.toggle('hidden', !campos.includes(w.dataset.campo)));
-        form.elements.materia_prima_id.required = campos.includes('materia_prima');
+        // La materia prima es obligatoria cuando la prueba es de materia prima o proveedor; en los demás tipos, opcional
+        const mpObl = t?.codigo === 'cambio_proveedor';
+        form.elements.materia_prima_id.required = mpObl && campos.includes('materia_prima');
+        form.querySelector('#rg-mp-req').classList.toggle('hidden', !mpObl);
         form.elements.receta_version_id.required = t?.codigo === 'cambio_formulacion';
         form.elements.cambio.placeholder = t?.codigo === 'producto_nuevo' ? 'Nombre de la receta nueva' : 'Se llena solo';
         nombreAuto();
