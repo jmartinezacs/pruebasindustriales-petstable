@@ -1600,3 +1600,7 @@ html.pt-navidad {
 .rg-ficha-tec > small { flex: 0 0 100%; font-size: 10.5px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .rg-ficha-tec .evi-pick { margin: 0; }
 #ev-veredicto { margin-top: 26px; }
+.rec-dias { display: grid; gap: 8px; }
+.rec-dia { display: flex; gap: 8px; align-items: center; }
+.rec-dia input { flex: 1 1 auto; min-width: 0; }
+.rec-dias + .link-btn { margin-top: 6px; }

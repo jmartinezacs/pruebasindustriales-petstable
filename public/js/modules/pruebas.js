@@ -151,6 +151,14 @@ const ALTA = {
 };
 const NUEVO = '__nuevo__';
 // Encabezado de cada bloque del formulario
+// Un día de recepción del material (los adicionales se pueden quitar)
+const diaRecepcion = (d, quitar) => `<div class="rec-dia"><input type="date" aria-label="Día de recepción" value="${esc(d || '')}">${quitar
+  ? `<button type="button" class="icon-btn bad" data-rec="quitar" title="Quitar este día" aria-label="Quitar este día">${icon('x')}</button>` : ''}</div>`;
+// Días de recepción como texto: «12/08/2026 y 17/08/2026»
+export const diasRecepcionTxt = (p) => {
+  const xs = (p?.fechas_recepcion?.length ? p.fechas_recepcion : [p?.fecha_recepcion]).filter(Boolean).map(fmtDate);
+  return xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}` : xs[0] || '';
+};
 const paso = (n, titulo, sub, extra = '') => `<div class="fs-step full"><span class="fs-num">${n}</span><div><b>${esc(titulo)}</b><small>${esc(sub)}</small></div>${extra}</div>`;
 
 export async function openRegistro(p = null) {
@@ -191,9 +199,9 @@ export async function openRegistro(p = null) {
         <div class="field"><label for="rg-cant">Cantidad aproximada</label>
           <div class="qty-in"><input id="rg-cant" name="cantidad_evaluar" type="number" min="0" step="any" inputmode="decimal" value="${esc(p?.cantidad_evaluar ?? '')}" placeholder="Ej. 100">
           <select name="cantidad_unidad_id" data-native aria-label="Unidad">${opciones(c.unidades.filter((u) => u.activo !== false), p?.cantidad_unidad_id || kg, { label: (u) => u.simbolo, vacio: null })}</select></div></div>
-        <div class="field"><span class="label">Fecha de recepción ${ayuda('Un día o de una fecha a otra. Déjela vacía si aún no se sabe.')}</span>
-          <div class="date-range-in"><input name="fecha_recepcion" type="date" aria-label="Recepción desde" value="${esc(p?.fecha_recepcion || '')}">
-            <span>al</span><input name="fecha_recepcion_fin" type="date" aria-label="Recepción hasta (opcional)" value="${esc(p?.fecha_recepcion_fin || '')}"></div></div>
+        <div class="field"><span class="label">Día de recepción ${ayuda('Si el material llega en partes, agregue cada día (p. ej. lunes 12 y jueves 17). Déjelo vacío si aún no se sabe.')}</span>
+          <div class="rec-dias" id="rg-rec-dias">${(p?.fechas_recepcion?.length ? p.fechas_recepcion : [p?.fecha_recepcion || '']).map((d, i) => diaRecepcion(d, i > 0)).join('')}</div>
+          <button type="button" class="link-btn" data-rec="mas">${icon('plus')} Agregar otro día</button></div>
         ${puedeFecha ? `<div class="field full"><span class="label">Fecha de la prueba ${ayuda('La pone el responsable. Un día o de una fecha a otra; si no se termina antes, se termina sola al acabar el último día.')}</span>
           <div class="date-range-in"><input name="fecha_planeada" type="date" aria-label="Desde" value="${esc(p?.fecha_planeada || '')}">
             <span>al</span><input name="fecha_fin" type="date" aria-label="Hasta (opcional)" value="${esc(p?.fecha_fin || '')}"></div></div>` : ''}
@@ -214,11 +222,27 @@ export async function openRegistro(p = null) {
         if (nombreTocado) return;
         const t = c.tipos.find((x) => x.codigo === tipoSel()); const campos = t?.campos_registro || [];
         const sel = (n, xs, lbl = (x) => x.nombre) => { const v = form.elements[n]?.value; const x = v && v !== NUEVO ? xs.find((y) => y.id === v) : null; return x ? lbl(x) : ''; };
-        const partes = [campos.includes('materia_prima') ? sel('materia_prima_id', c.materias) : '', campos.includes('proveedor') ? sel('proveedor_id', c.proveedores) : '',
-          campos.includes('empaque') ? form.elements.empaque.value.trim() : '', campos.includes('proceso') ? form.elements.proceso.value.trim() : ''].filter(Boolean);
-        if (!partes.length && campos.includes('receta')) partes.push(sel('receta_version_id', c.versiones, (v) => v.receta?.nombre || ''));
-        form.elements.cambio.value = partes.join(' · ');
+        const receta = campos.includes('receta') ? sel('receta_version_id', c.versiones, (v) => v.receta?.nombre || '') : '';
+        const mp = campos.includes('materia_prima') ? sel('materia_prima_id', c.materias) : '';
+        const prov = campos.includes('proveedor') ? sel('proveedor_id', c.proveedores) : '';
+        const emp = campos.includes('empaque') ? form.elements.empaque.value.trim() : '';
+        const proc = campos.includes('proceso') ? form.elements.proceso.value.trim() : '';
+        // «Tipo - lo elegido», p. ej. «Cambio de formulación - Meat Festival» o «Materia prima - Pulmón de res - Pecuarios del Norte»
+        const [pref, partes] = {
+          cambio_formulacion: ['Cambio de formulación', [receta]],
+          cambio_proveedor: ['Materia prima', [mp, prov]],
+          material_empaque: ['Empaque', [emp, prov]],
+          cambio_proceso: ['Cambio de proceso', [proc, receta]],
+        }[t?.codigo] || [t?.nombre || '', [mp, prov, emp, proc, receta]];
+        const xs = partes.filter(Boolean);
+        form.elements.cambio.value = xs.length ? [pref, ...xs].join(' - ') : '';
       };
+      // Días de recepción: uno o varios días sueltos
+      form.addEventListener('click', (e) => {
+        if (e.target.closest('[data-rec="mas"]')) { form.querySelector('#rg-rec-dias').insertAdjacentHTML('beforeend', diaRecepcion('', true)); refreshIcons(); form.querySelector('#rg-rec-dias .rec-dia:last-child input')?.focus(); }
+        const q = e.target.closest('[data-rec="quitar"]');
+        if (q) q.closest('.rec-dia').remove();
+      });
       form.elements.cambio.addEventListener('input', () => { nombreTocado = form.elements.cambio.value.trim() !== ''; });
       const sync = () => {
         const t = c.tipos.find((x) => x.codigo === tipoSel());
@@ -257,19 +281,19 @@ export async function openRegistro(p = null) {
     onSubmit: async ({ form }) => {
       const f = form.elements;
       if (!checkForm(form, {
-        fecha_recepcion_fin: (v) => (v && (!f.fecha_recepcion.value || v < f.fecha_recepcion.value) ? 'La fecha final de recepción no puede ser anterior a la inicial.' : ''),
         fecha_fin: (v) => (v && (!f.fecha_planeada?.value || v < f.fecha_planeada.value) ? 'La fecha final no puede ser anterior a la inicial.' : ''),
       })) return false;
       const v = formValues(form);
       const t = c.tipos.find((x) => x.codigo === (p?.tipo || v.tipo));
       const campo = (k, val) => ((t?.campos_registro || []).includes(k) && val !== NUEVO ? nullIfEmpty(val) : null);
       const cant = numOrNull(v.cantidad_evaluar);
+      const dias = [...new Set([...form.querySelectorAll('.rec-dia input')].map((i) => i.value).filter(Boolean))].sort();
       const payload = {
         cambio: v.cambio.trim(), objetivo_desc: v.objetivo_desc.trim(),
         receta_version_id: campo('receta', v.receta_version_id), materia_prima_id: campo('materia_prima', v.materia_prima_id),
         proveedor_id: campo('proveedor', v.proveedor_id), empaque: campo('empaque', v.empaque), proceso: campo('proceso', v.proceso),
         cantidad_evaluar: cant, cantidad_unidad_id: cant == null ? null : nullIfEmpty(v.cantidad_unidad_id),
-        fecha_recepcion: nullIfEmpty(v.fecha_recepcion), fecha_recepcion_fin: nullIfEmpty(v.fecha_recepcion_fin),
+        fechas_recepcion: dias.length ? dias : null, fecha_recepcion: dias[0] || null, fecha_recepcion_fin: null,
         responsable_inicial_id: nullIfEmpty(v.responsable_inicial_id),
         ...(puedeFecha ? { fecha_planeada: nullIfEmpty(v.fecha_planeada), fecha_fin: nullIfEmpty(v.fecha_fin) } : {}),
       };
@@ -463,14 +487,26 @@ async function onClick(e) {
         const sinPar = E.sin_parametros || [];
         const lineas = AREAS_ORDEN.map((a) => `<li>${icon(AREAS[a].ico)} <b>${esc(AREAS[a].label)}:</b> ${(E.areas || []).includes(a) ? 'parámetros definidos'
           : sinPar.includes(a) ? 'sin nada que evaluar' : 'sin parámetros aún'}</li>`).join('');
-        // El responsable confirma la fecha en que se hace la prueba (hoy, si no la había puesto)
-        const r = await confirmDialog({ title: `Iniciar ${P.folio}`, html: `<p>Se avisará a las áreas para que registren.</p><ul class="ini-areas">${lineas}</ul>`, confirmText: 'Iniciar prueba',
-          input: { label: 'Fecha de la prueba', type: 'date', required: true, value: P.fecha_planeada || todayISO() } });
-        if (!r) return;
-        if (r.value !== P.fecha_planeada) {
-          mustRow(await sb.from('pruebas_prubind').update({ fecha_planeada: r.value, fecha_fin: P.fecha_fin && P.fecha_fin > r.value ? P.fecha_fin : null }).eq('id', P.id).select('id'));
-        }
-        await accion(P.id, 'iniciar'); toast('Prueba iniciada.', 'success'); refrescar('proceso'); return;
+        // El responsable pone la fecha de la prueba: un día o de una fecha a otra (hoy, si no la había puesto)
+        const ok = await openModal({
+          title: `Iniciar ${P.folio}`, subtitle: P.cambio, size: 'sm', submitText: 'Iniciar prueba',
+          body: `<div class="field"><span class="label">Fecha de la prueba <span class="req">*</span> ${ayuda('Un día o de una fecha a otra. Si no se termina antes, se termina sola al acabar el último día.')}</span>
+              <div class="date-range-in"><input name="desde" type="date" required aria-label="Desde" value="${esc(P.fecha_planeada || todayISO())}">
+                <span>al</span><input name="hasta" type="date" aria-label="Hasta (opcional)" value="${esc(P.fecha_fin || '')}"></div>
+              <small class="hint">Deje la segunda vacía si es un solo día.</small></div>
+            <p class="hint">Se avisará a las áreas para que registren.</p><ul class="ini-areas">${lineas}</ul>`,
+          onSubmit: async ({ form }) => {
+            const { desde, hasta } = form.elements;
+            if (!checkForm(form, { hasta: (v) => (v && v < desde.value ? 'La fecha final no puede ser anterior a la inicial.' : '') })) return false;
+            const fin = hasta.value && hasta.value !== desde.value ? hasta.value : null;
+            if (desde.value !== P.fecha_planeada || fin !== (P.fecha_fin || null)) {
+              mustRow(await sb.from('pruebas_prubind').update({ fecha_planeada: desde.value, fecha_fin: fin }).eq('id', P.id).select('id'));
+            }
+            await accion(P.id, 'iniciar');
+          },
+        });
+        if (!ok) return;
+        toast('Prueba iniciada.', 'success'); refrescar('proceso'); return;
       }
       case 'terminar': {
         if (!await confirmDialog({ title: `Terminar ${P.folio}`, message: 'Ya no se agregarán batches. Las áreas completan su evaluación.', confirmText: 'Terminar prueba' })) return;
@@ -528,7 +564,7 @@ async function tabRegistro(pane) {
         <div class="rg-datos">
           ${(P.campos_registro || []).filter((k) => VAL[k]).map((k) => dato(ICO[k] || 'circle', k === 'receta' ? 'Receta en la que se prueba' : CAMPOS_REGISTRO[k], esc(VAL[k]))).join('')}
           ${P.cantidad_evaluar != null ? dato('scale', 'Cantidad aproximada', esc(fmtQty(P.cantidad_evaluar, P.cantidad_unidad || ''))) : ''}
-          ${dato('truck', 'Recepción del material', P.fecha_recepcion ? `<span class="rd-fecha">${esc(fmtDate(P.fecha_recepcion))}${P.fecha_recepcion_fin && P.fecha_recepcion_fin !== P.fecha_recepcion ? ` al ${esc(fmtDate(P.fecha_recepcion_fin))}` : ''}</span>` : '<span class="cell-sub">Sin fecha</span>')}
+          ${dato('truck', 'Recepción del material', diasRecepcionTxt(P) ? `<span class="rd-fecha">${esc(diasRecepcionTxt(P))}</span>` : '<span class="cell-sub">Sin fecha</span>')}
           ${dato('calendar', 'Fecha de la prueba', P.fecha_planeada ? `<span class="rd-fecha">${fecha}</span>` : '<span class="cell-sub">La pone el responsable al iniciar</span>')}
           ${dato('user-check', 'Responsable', `<span class="rd-resp">${avatarHTML(resp?.nombre || P.responsable_inicial_nombre || P.registrado_por_nombre, resp?.foto_url, 'xs')} ${esc(resp?.nombre || P.responsable_inicial_nombre || P.registrado_por_nombre)}</span>`)}
           ${P.prioridad !== 'normal' ? dato('flag', 'Prioridad', `${prioPill(P.prioridad)}${P.prioridad_just ? `<span class="rd-sub">${esc(P.prioridad_just)}</span>` : ''}`) : ''}

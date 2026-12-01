@@ -439,3 +439,8 @@ Migración `20261021002200_prubind_v53_pendientes_hechos.sql`.
 - El tipo «Cambio de proveedor» se llama «Materia prima o proveedor».
 - Encabezados de vista como en Ruta de calidad, sin ilustraciones junto a los títulos (6.0.2).
 - Migración `20261201003200_prubind_v61_simplificacion.sql` (columnas `fecha_recepcion`, `fecha_recepcion_fin`; cierre automático en `prubind_accion`); `notificar_prubind` acepta el aviso de dictamen con la prueba ya cerrada.
+
+## v6.1.1 · Nombres por tipo, días de recepción y fecha de la prueba en rango (01/12/2026)
+- Nombre automático según el tipo: «Cambio de formulación - Meat Festival», «Materia prima - Pulmón de res - Pecuarios del Norte», «Empaque - … - proveedor», «Cambio de proceso - … - receta».
+- La recepción del material es uno o varios días sueltos («Agregar otro día»), no un rango (columna `fechas_recepcion`, migración `20261201003300_prubind_v611_dias_recepcion.sql`).
+- Al iniciar, el responsable pone la fecha de la prueba: un día o de una fecha a otra.

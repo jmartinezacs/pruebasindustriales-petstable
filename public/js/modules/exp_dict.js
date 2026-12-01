@@ -232,7 +232,7 @@ async function imprimir(P, datos) {
     ${sec('Datos de la prueba')}<table>${fila('Folio / tipo', esc(`${P.folio} · ${P.tipo_nombre}`))}${fila('Nombre de la prueba', esc(P.cambio))}${fila('Qué se busca evaluar', esc(P.objetivo_desc || P.objetivo_nombre || ''))}
       ${fila('Involucrado', esc([P.receta_nombre || P.producto_nombre, P.materia_prima_nombre, P.proveedor_nombre, P.equipo_nombre, P.empaque, P.proceso].filter(Boolean).join(' · ')))}
       ${fila('Cantidad aproximada', P.cantidad_evaluar != null ? esc(`${P.cantidad_evaluar} ${P.cantidad_unidad || ''}`) : '')}
-      ${fila('Recepción del material', P.fecha_recepcion ? esc(`${fmtDate(P.fecha_recepcion)}${P.fecha_recepcion_fin && P.fecha_recepcion_fin !== P.fecha_recepcion ? ` al ${fmtDate(P.fecha_recepcion_fin)}` : ''}`) : '')}
+      ${fila('Recepción del material', esc((P.fechas_recepcion?.length ? P.fechas_recepcion : [P.fecha_recepcion]).filter(Boolean).map(fmtDate).join(' y ')))}
       ${fila('Fecha de la prueba', esc(fechaEjecTxt(P)))}${fila('Responsable', esc(P.responsable_inicial_nombre || ''))}${fila('Prioridad', esc(P.prioridad === 'normal' ? '' : `${P.prioridad === 'alta' ? 'Alta' : 'Urgente'}${P.prioridad_just ? ` · ${P.prioridad_just}` : ''}`))}
       ${fila('Registró', esc(`${P.registrado_por_nombre} · ${fmtDateTime(P.created_at)}`))}${fila('Ejecución', ej > 1 ? `#${ej}` : '')}</table>
     ${B.length ? `${sec(P.ejecucion_form === 'fabricacion' ? 'Batches producidos' : 'Corridas')}<table class="t"><tr><th>Lote diario</th><th>Número</th><th>Fecha</th><th>¿Sin problemas?</th><th>Incidencias</th></tr>
