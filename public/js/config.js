@@ -7,5 +7,5 @@
 window.PRUBIND_CONFIG = {
   SUPABASE_URL: "https://domumnsezocubigfqwry.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_CDb37asQiekme1SuDnIANw_csZ5ZNRh",
-  APP_VERSION: "6.3.3"
+  APP_VERSION: "6.4.0"
 };

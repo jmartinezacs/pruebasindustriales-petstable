@@ -9,7 +9,7 @@ import {
   sb, state, esc, icon, toast, errMsg, openModal, confirmDialog, checkForm, formValues, nullIfEmpty, numOrNull, must, mustRow,
   DataTable, paged, sanitizeSearch, debounce, fmtDate, fmtDateTime, fmtQty, pill, estadoPill, prioPill, puedeEn, autoridad,
   getCat, invalidateCat, opciones, ESTADOS_PRUEBA, etapasDe, CERRADAS, ABIERTAS, PRIORIDADES, CAMPOS_REGISTRO, AREAS, AREAS_ORDEN, avatarHTML, emptyState, errorState,
-  refreshIcons, todayISO, navigate, bindCounters, prefs, dayStartTs, dayEndTs, ayuda, avisar, fechaEjecTxt, fechaFinDe, ADJ_ACCEPT, ADJ_MAX_MB,
+  refreshIcons, todayISO, navigate, bindCounters, prefs, dayStartTs, dayEndTs, ayuda, avisar, fechaEjecTxt, fechaFinDe, ADJ_ACCEPT, ADJ_MAX_MB, descargar, ICONO_SHEETS
 } from '../core.js';
 import { box, txt, cardHead, btn, iconBtn, aviso, vacio, accion, subirArchivos, eviChips } from './exp_comun.js';
 import { montarParametrosPrueba } from './exp_registro.js';
@@ -44,7 +44,7 @@ async function renderLista(params) {
     <section class="page-intro">
       <div><span class="eyebrow">Seguimiento</span><h1>Pruebas industriales</h1>
         <p>Registro → En proceso → Evaluación → Dictamen e informe.</p></div>
-      <div class="page-actions">${btn('data-pl="csv"', 'download', 'Exportar CSV')}<button class="btn primary" data-pl="nueva">${icon('flask-conical')} Nueva prueba industrial</button></div>
+      <div class="page-actions"><button class="btn btn-sheets" data-pl="csv">${ICONO_SHEETS} Exportar</button><button class="btn primary" data-pl="nueva">${icon('flask-conical')} Nueva prueba industrial</button></div>
     </section>
     <div class="card">
       <div class="toolbar">
@@ -130,11 +130,7 @@ function exportarCSV(rows) {
     ['estado', 'Estado'], ['ejecucion_actual', 'Ejecución'], ['created_at', 'Registrada'], ['cerrada_at', 'Cerrada']];
   const cel = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const out = '﻿' + [cols.map(([, l]) => cel(l)).join(','), ...rows.map((r) => cols.map(([k]) => cel(k === 'estado' ? ESTADOS_PRUEBA[r[k]]?.label : k.endsWith('_at') ? fmtDateTime(r[k]) : r[k])).join(','))].join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([out], { type: 'text/csv;charset=utf-8' }));
-  a.download = `pruebas-industriales-${new Date().toISOString().slice(0, 10)}.csv`;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  descargar(`pruebas-industriales-${new Date().toISOString().slice(0, 10)}.csv`, out);
   toast(`${rows.length} prueba(s) exportadas.`, 'success');
 }
 
