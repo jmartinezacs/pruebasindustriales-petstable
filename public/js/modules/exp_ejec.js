@@ -75,7 +75,7 @@ export async function etapaProceso(pane, ctx) {
   if (actual && ANTES.includes(P.estado)) {
     const inicia = puedeEn(P, 'responsable');
     pane.innerHTML = `<div class="card start-card">
-      <span class="start-ico ilus">${emoji('en_curso')}</span>
+      <span class="start-ico ilus">${emoji('calendario')}</span>
       <h3>La prueba aún no inicia</h3>
       <p>${inicia ? 'Iníciela cuando esté lista; se avisará a las áreas.'
         : `${esc(P.responsable_inicial_nombre || P.registrado_por_nombre || 'El responsable')} (responsable) la iniciará.`}</p>

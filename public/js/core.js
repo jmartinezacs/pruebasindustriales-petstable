@@ -460,7 +460,7 @@ export function bindCounters(root) {
 // ---------- Estados vacíos ----------
 // Ilustración de los estados vacíos según el ícono pedido (los demás conservan su ícono lucide)
 const ILUS_VACIO = {
-  'book-open': 'libro', 'calendar-x': 'calendario', history: 'n_bitacora', 'list-checks': 'criterios', 'search-x': 'buscar_vacio', 'wifi-off': 'sin_conexion',
+  'book-open': 'receta', 'calendar-x': 'calendario', history: 'n_bitacora', 'list-checks': 'criterios', 'search-x': 'buscar_vacio', 'wifi-off': 'sin_conexion',
   inbox: 'paquete', 'bar-chart-3': 'n_panel', 'check-circle-2': 'activo', users: 'personas', 'flask-conical': 'pruebas', package: 'paquete', factory: 'cocimiento',
 };
 export function emptyState({ ico = 'inbox', title, text = '', action = '' }) {
