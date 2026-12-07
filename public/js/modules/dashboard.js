@@ -141,7 +141,7 @@ function kpisHTML(k) {
     ${kpi('green', 'pruebas', 'flask-conical', 'Pruebas abiertas', abiertas, 'Sin cerrar ni cancelar', '#/pruebas?estado=abiertas')}
     ${kpi('orange', 'en_curso', 'factory', 'En proceso', a.en_ejecucion || 0, 'Iniciadas, con registro de las áreas', '#/pruebas?estado=en_ejecucion')}
     ${kpi('violet', 'dictamen', 'gavel', 'Pendientes de dictamen', a.pendiente_dictamen || 0, 'Las áreas ya dieron su veredicto', '#/pruebas?estado=pendiente_dictamen')}
-    ${kpi('blue', 'folio', 'archive', 'Pruebas cerradas', (a.cerrada_aprobada || 0) + (a.cerrada_rechazada || 0), `${a.cerrada_aprobada || 0} aprobada(s) · ${a.cerrada_rechazada || 0} rechazada(s)`, '#/pruebas?estado=cerradas')}
+    ${kpi('blue', 'cerrada', 'archive', 'Pruebas cerradas', (a.cerrada_aprobada || 0) + (a.cerrada_rechazada || 0), `${a.cerrada_aprobada || 0} aprobada(s) · ${a.cerrada_rechazada || 0} rechazada(s)`, '#/pruebas?estado=cerradas')}
   </div>`;
 }
 
