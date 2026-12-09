@@ -7,6 +7,7 @@ import {
   BASE, EN_PORTAL, K_REMEMBER, K_THEME, emoji,
 } from './core.js';
 import { invitarAvisos } from './core.js';
+import { montarAccesos } from './core.js';
 import dashboard from './modules/dashboard.js';
 import pruebas, { openRegistro } from './modules/pruebas.js';
 import programa from './modules/programa.js';
@@ -189,6 +190,15 @@ function montarPantallaCompleta() {
   document.addEventListener('keydown', auto, true);
 }
 
+// Menú de accesos del botón «+» (marca.css §31, montarAccesos de core.js): primero el registro nuevo, luego las vistas principales
+function accesosApp() {
+  const crear = [{ l: 'Nueva prueba', ico: 'flask-conical', accion: 'fab-prueba' }];
+  const fuera = ['panel', 'perfil', 'ayuda', 'usuarios', 'bitacora', 'importar'];
+  const vistas = Object.entries(ROUTES).filter(([k, r]) => allowed(k) && !r.oculto && !fuera.includes(k))
+    .map(([k, r]) => ({ l: r.label, ico: r.icon, go: `#/${k}` }));
+  return [...crear.filter(Boolean), ...vistas].slice(0, 6);
+}
+
 function startApp() {
   // Invitación a activar las notificaciones (solo fuera del portal)
   setTimeout(() => invitarAvisos().catch(() => {}), 2500);
@@ -201,6 +211,7 @@ function startApp() {
   $('#top-role').textContent = rolTexto(p);
   // Cualquier usuario activo puede registrar una prueba
   $('.fab-cita').classList.remove('hidden');
+  montarAccesos(accesosApp());
   buildNav();
   montarCampana();
   montarPantallaCompleta();
