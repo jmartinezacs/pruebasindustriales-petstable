@@ -1628,3 +1628,48 @@ export function xlsxDeFilas(filas, hoja = 'Datos') {
 }
 // Ícono de Google Sheets para los botones de exportar (hoja verde con su cuadrícula blanca)
 export const ICONO_SHEETS = '<svg class="ico-sheets" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6.2A2.2 2.2 0 0 0 4 4.2v15.6A2.2 2.2 0 0 0 6.2 22h11.6a2.2 2.2 0 0 0 2.2-2.2V7.5Z" fill="#0F9D58"/><path d="M14.5 2v4.3c0 .7.5 1.2 1.2 1.2H20Z" fill="#87CEAC"/><path d="M7.6 10.6h8.8v7.2H7.6Zm1.3 1.3v1.6h2.4v-1.6Zm3.7 0v1.6h2.5v-1.6Zm-3.7 2.9v1.7h2.4v-1.7Zm3.7 0v1.7h2.5v-1.7Z" fill="#fff"/></svg>';
+
+// ---------- Botón «Regresar» (Pet's Table 09/12/2026, estilo en la sección 31 de marca.css) ----------
+// Flotante arriba a la izquierda: vuelve a la vista anterior de la app con history.back(); si la vista se abrió
+// directo (enlace, aviso o recarga sin historia), lleva al Panel. Cada entrada del historial guarda su profundidad
+// (ptN) en history.state, y replaceState la conserva, así que el conteo sigue bien aunque la app reescriba la dirección.
+(function regresarFlotante() {
+  if (window.__ptRegresar) return; window.__ptRegresar = true;
+  const reemplazar = history.replaceState.bind(history);
+  const prof = () => (history.state && typeof history.state.ptN === 'number' ? history.state.ptN : null);
+  let actual = prof() ?? 0;
+  history.replaceState = function (s, t, u) {
+    const base = (s && typeof s === 'object') ? s : {};
+    return reemplazar({ ...base, ptN: typeof base.ptN === 'number' ? base.ptN : actual }, t, u);
+  };
+  if (prof() === null) reemplazar({ ...(history.state || {}), ptN: actual }, '');
+  const enInicio = () => { const r = location.hash.replace(/^#\/?/, '').split('?')[0]; return !r || r === 'panel'; };
+  let btn = null;
+  const pintar = () => {
+    if (!btn) return;
+    const ver = actual > 0 || !enInicio();
+    btn.hidden = !ver;
+    document.documentElement.classList.toggle('pt-con-regresar', ver);
+    btn.setAttribute('aria-label', actual > 0 ? 'Regresar a la vista anterior' : 'Regresar al Panel');
+  };
+  window.addEventListener('hashchange', () => {
+    const p = prof();
+    if (p === null) { actual += 1; reemplazar({ ...(history.state || {}), ptN: actual }, ''); } else actual = p;
+    pintar();
+  });
+  window.addEventListener('popstate', () => { const p = prof(); if (p !== null) { actual = p; pintar(); } });
+  const montar = () => {
+    const fabs = document.querySelector('.fabs');
+    if (!fabs || btn) return;
+    btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'pt-regresar'; btn.hidden = true;
+    btn.innerHTML = '<span class="pt-regresar-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></span><span>Regresar</span>';
+    btn.addEventListener('click', () => {
+      if (actual > 0) history.back();
+      else navigate('#/panel');
+    });
+    fabs.insertAdjacentElement('beforebegin', btn);
+    pintar();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montar); else montar();
+})();
